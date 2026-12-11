@@ -118,8 +118,16 @@ def _merge_improvements(before):
 def _read_farm_state():
     if not FARM_STATE_PATH.exists():
         return {"stale_runs": {}}
-    with FARM_STATE_PATH.open("r", encoding="utf-8") as file:
-        state = json.load(file)
+    try:
+        with FARM_STATE_PATH.open("r", encoding="utf-8") as file:
+            state = json.load(file)
+    except json.JSONDecodeError as error:
+        print(
+            f"[!] Warning: Could not parse farm state at {FARM_STATE_PATH}: "
+            f"{error}. Resetting stale-run counters.",
+            file=sys.stderr,
+        )
+        return {"stale_runs": {}}
     if not isinstance(state, dict) or not isinstance(
         state.get("stale_runs"), dict
     ):
@@ -138,9 +146,27 @@ def _read_farm_state():
 
 
 def _write_farm_state(state):
-    with FARM_STATE_PATH.open("w", encoding="utf-8") as file:
-        json.dump(state, file, indent=2)
-        file.write("\n")
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w",
+            encoding="utf-8",
+            dir=FARM_STATE_PATH.parent,
+            prefix=f"{FARM_STATE_PATH.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as file:
+            temporary_path = Path(file.name)
+            json.dump(state, file, indent=2)
+            file.write("\n")
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary_path, FARM_STATE_PATH)
+    finally:
+        if temporary_path is not None and temporary_path.exists():
+            temporary_path.unlink()
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run the continuous kernel farm.")
     parser.add_argument(

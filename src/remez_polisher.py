@@ -67,9 +67,22 @@ def _eval_vec(prog, consts, X, Y):
     return None if np.isnan(out[0]) else out
 
 
+def _normalize_prog_shape(raw_prog) -> np.ndarray:
+    arr = np.array(raw_prog, dtype=np.int32)
+    if arr.ndim != 2 or arr.shape[1] != 5:
+        return np.zeros((PROG_LEN, 5), dtype=np.int32)
+    if arr.shape[0] == PROG_LEN:
+        return arr
+    if arr.shape[0] < PROG_LEN:
+        padded = np.zeros((PROG_LEN, 5), dtype=np.int32)
+        padded[:arr.shape[0]] = arr
+        return padded
+    return arr[:PROG_LEN].copy()
+
+
 def polish_minimax_irls(prog: np.ndarray, init_consts: np.ndarray, X, Y, Z_true, iters=8):
     used = set()
-    for i in range(PROG_LEN):
+    for i in range(prog.shape[0]):
         op = prog[i, 0]
         if op == OP_NOP:
             continue
@@ -157,7 +170,7 @@ def run_remez_pass():
         if "prog" not in t_data or "consts" not in t_data:
             print(f"    [-] {t_name}: нет сохранённого байткода (добавим сохранение prog/consts в meta_evolver).")
             continue
-        prog = np.array(t_data["prog"], dtype=np.int32)
+        prog = _normalize_prog_shape(t_data["prog"])
         consts = np.array(t_data["consts"], dtype=np.float32)
         new_c = polish_minimax_irls(prog, consts, X_d, Y_d, Z_d)
         me, mxe = run_million_exam(prog, new_c, X_val, Y_val, Z_val)
@@ -174,6 +187,7 @@ def run_remez_pass():
         new_score = _record_score(PRESET_NAME, candidate)
         if old_score is None or new_score < old_score:
             print(f"    [+] {t_name} УЛУЧШЕН: Mean {t_data['mean']:.5f} -> {me:.5f} {unit} | Max {t_data['max']:.5f} -> {mxe:.5f} {unit}")
+            t_data["prog"] = prog.tolist()
             t_data["consts"] = new_c.tolist()
             t_data["mean"] = float(me)
             t_data["max"] = float(mxe)
@@ -196,3 +210,4 @@ def run_remez_pass():
 
 if __name__ == "__main__":
     run_remez_pass()
+

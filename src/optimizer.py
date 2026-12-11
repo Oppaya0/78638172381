@@ -164,10 +164,11 @@ def polish_constants(prog, init_consts, X, Y, Z_true, fast_mode: bool = False):
     if flist:
         has_cvt = any(prog[i, 0] in (OP_CVT_F2I, OP_CVT_I2F) for i in range(PROG_LEN))
         has_rcp = any(prog[i, 0] == OP_RCP for i in range(PROG_LEN))
+        has_ldexp = any(prog[i, 0] == OP_LDEXP for i in range(PROG_LEN))
         x0 = np.array([float(best_c[i]) for i in flist], dtype=np.float64)
-        de_maxiter = 25 if fast_mode else 120
-        de_popsize = 8 if fast_mode else 12
-        minimize_maxiter = 300 if fast_mode else 1200
+        de_maxiter = 35 if fast_mode else 160
+        de_popsize = 10 if fast_mode else 14
+        minimize_maxiter = 400 if fast_mode else 1600
 
         def fn(p):
             tc = best_c.copy()
@@ -177,9 +178,14 @@ def polish_constants(prog, init_consts, X, Y, Z_true, fast_mode: bool = False):
         if has_cvt:
             de = differential_evolution(fn, [(-2e9, 2e9)] * len(flist), maxiter=de_maxiter, popsize=de_popsize, tol=1e-5, polish=False, seed=42)
             res = minimize(fn, de.x if de.fun < best_loss else x0, method='Nelder-Mead', options={'maxiter': minimize_maxiter, 'xatol': 1.0, 'fatol': 1e-7})
-        elif has_rcp:
-            de = differential_evolution(fn, [(-15.0, 15.0)] * len(flist), maxiter=de_maxiter, popsize=de_popsize, tol=1e-5, polish=False, seed=42)
-            res = minimize(fn, de.x if de.fun < best_loss else x0, method='Powell', options={'maxiter': minimize_maxiter, 'ftol': 1e-9})
+        elif has_rcp or has_ldexp or not fast_mode:
+            de = differential_evolution(fn, [(-15.0, 15.0)] * len(flist), maxiter=de_maxiter, popsize=de_popsize, tol=1e-6, polish=False, seed=42)
+            start_pt = de.x if de.fun < best_loss else x0
+            res = minimize(fn, start_pt, method='Powell', options={'maxiter': minimize_maxiter, 'ftol': 1e-10})
+            if start_pt is not x0:
+                res_x0 = minimize(fn, x0, method='Powell', options={'maxiter': minimize_maxiter // 2, 'ftol': 1e-10})
+                if res_x0.fun < res.fun:
+                    res = res_x0
         else:
             res = minimize(fn, x0, method='Powell', options={'maxiter': minimize_maxiter, 'ftol': 1e-9})
 
@@ -188,4 +194,3 @@ def polish_constants(prog, init_consts, X, Y, Z_true, fast_mode: bool = False):
         if _minimax_loss(prog, cc, X, Y, Z_true) < best_loss: best_c = cc
 
     return best_c, evaluate_individual(prog, best_c, X, Y, Z_true)
-
