@@ -8,7 +8,7 @@ import numpy as np
 from config import (
     NUM_ISLANDS, ISLAND_POP, PROG_LEN, NUM_REGS, NUM_CONSTS,
     GENERATIONS, MIGRATION_INTERVAL, TRAIN_SAMPLES, POLISH_SAMPLES, VAL_SAMPLES,
-    X_MIN, X_MAX, Y_MIN, Y_MAX, IS_2D, USE_LOG_GRID, NUM_OPS, PRESET_NAME, target_function
+    X_MIN, X_MAX, Y_MIN, Y_MAX, IS_2D, USE_ABS_ERROR, USE_LOG_GRID, NUM_OPS, PRESET_NAME, target_function
 )
 from isa import OP_NOP
 from vm_core import evaluate_individual, evolve_islands_step, run_million_exam, seed_2d_skeleton
@@ -103,8 +103,8 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
         "Balanced (6..12 тактов)":    {"min": 6.01,  "max": 12.0, "err": 1e12, "prog": None, "consts": None, "cyc": 0.0},
         "High-Prec (12..22 тактов)":  {"min": 12.01, "max": 22.0, "err": 1e12, "prog": None, "consts": None, "cyc": 0.0},
     }
-    unit = "abs" if IS_2D else "%"
-    disp = 1.0 if IS_2D else 100.0
+    unit = "abs" if USE_ABS_ERROR else "%"
+    disp = 1.0 if USE_ABS_ERROR else 100.0
     best_hist, stag_gens = np.min(fitness), 0
 
     print("[*] Фаза 1: Универсальная каскадная эволюция...")

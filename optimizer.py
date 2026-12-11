@@ -1,7 +1,7 @@
 import numpy as np
 from numba import njit
 from scipy.optimize import minimize, differential_evolution
-from config import PROG_LEN, NUM_REGS, ALLOW_BIT_OPS, IS_2D
+from config import PROG_LEN, NUM_REGS, ALLOW_BIT_OPS, USE_ABS_ERROR
 from isa import (
     OP_COSTS, OP_NOP, OP_ADD, OP_SUB, OP_MUL, OP_FMA, OP_RCP,
     OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_SHR1,
@@ -10,7 +10,7 @@ from isa import (
 from vm_core import eval_program_single, evaluate_individual
 
 @njit(cache=True)
-def evaluate_minimax_njit(prog, consts, X, Y, Z_true, is_2d):
+def evaluate_minimax_njit(prog, consts, X, Y, Z_true):
     n = X.shape[0]
     if n == 0:
         return 1e12
@@ -30,7 +30,7 @@ def evaluate_minimax_njit(prog, consts, X, Y, Z_true, is_2d):
             is_constant = False
 
         zt = float(Z_true[i])
-        err = abs(float(pred) - zt) if is_2d else (abs(float(pred) - zt) / max(abs(zt), 1e-3))
+        err = abs(float(pred) - zt) if USE_ABS_ERROR else (abs(float(pred) - zt) / max(abs(zt), 1e-3))
         total_err += err
         if i % 4 == 0 and err > max_e:
             max_e = err
@@ -62,7 +62,7 @@ def eliminate_dead_code(prog: np.ndarray):
     return clean, cycles
 
 def _minimax_loss(prog, consts, X, Y, Z_true) -> float:
-    return evaluate_minimax_njit(prog, consts, X, Y, Z_true, IS_2D)
+    return evaluate_minimax_njit(prog, consts, X, Y, Z_true)
 
 
 def polish_constants(prog, init_consts, X, Y, Z_true, fast_mode: bool = False):

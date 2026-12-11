@@ -5,82 +5,43 @@
 #include <cstring>
 #include <immintrin.h>
 
-// Ultra-Fast (<= 6 тактов) | Cycles: 4 | Mean Err: 40.501309999999997% | Max Err: 100%
+// Ultra-Fast (<= 6 тактов) | Cycles: 3.5 | Mean: 0.029591510724927064 abs | Max: 0.07868492603302002 abs
 inline float fast_sigmoid_tier1_scalar(float x) noexcept {
-
     float r0 = x;
-
     float r3 = 0.0f;
-
-    const float c0 = -0.884399533f; // 0xbf626802
-
-    const float c1 = 0.383421004f; // 0x3ec44fc2
-
-    const float c2 = 0.114205606f; // 0x3de9e4a1
-
-    const float c3 = -1.25600672f; // 0xbfa0c4d4
-
-    r3 = c3 + x;
-
-    r3 = r3 - c3;
-
-    r0 = r3 * c2 + c1;
-
-    r0 = r0 > 0.0f ? r0 : 0.0f;
-
+    const float c1 = 0.686722457f; // 0x3f2fcd0b
+    const float c2 = 0.120977722f; // 0x3df7c32b
+    const float c3 = 0.994955957f; // 0x3f7eb56f
+    r0 = x * c2 + c1;
+    r0 = r0 * r0 + r3;
+    r0 = std::fmin(r0, c3);
     return r0;
 }
 
 #if defined(__AVX2__)
 inline __m256 fast_sigmoid_tier1_avx2(__m256 x) noexcept {
-
     __m256 r0 = x;
-
     __m256 r3 = _mm256_setzero_ps();
-
-    const __m256 c0 = _mm256_set1_ps(-0.884399533f);
-
-    const __m256 c1 = _mm256_set1_ps(0.383421004f);
-
-    const __m256 c2 = _mm256_set1_ps(0.114205606f);
-
-    const __m256 c3 = _mm256_set1_ps(-1.25600672f);
-
-    r3 = _mm256_add_ps(c3, x);
-
-    r3 = _mm256_sub_ps(r3, c3);
-
-    r0 = _mm256_fmadd_ps(r3, c2, c1);
-
-    r0 = _mm256_max_ps(r0, _mm256_setzero_ps());
-
+    const __m256 c1 = _mm256_set1_ps(0.686722457f);
+    const __m256 c2 = _mm256_set1_ps(0.120977722f);
+    const __m256 c3 = _mm256_set1_ps(0.994955957f);
+    r0 = _mm256_fmadd_ps(x, c2, c1);
+    r0 = _mm256_fmadd_ps(r0, r0, r3);
+    r0 = _mm256_min_ps(r0, c3);
     return r0;
 }
 #endif
 
 #if defined(__AVX512F__)
 inline __m512 fast_sigmoid_tier1_avx512(__m512 x) noexcept {
-
     __m512 r0 = x;
-
     __m512 r3 = _mm512_setzero_ps();
-
-    const __m512 c0 = _mm512_set1_ps(-0.884399533f);
-
-    const __m512 c1 = _mm512_set1_ps(0.383421004f);
-
-    const __m512 c2 = _mm512_set1_ps(0.114205606f);
-
-    const __m512 c3 = _mm512_set1_ps(-1.25600672f);
-
-    r3 = _mm512_add_ps(c3, x);
-
-    r3 = _mm512_sub_ps(r3, c3);
-
-    r0 = _mm512_fmadd_ps(r3, c2, c1);
-
-    r0 = _mm512_max_ps(r0, _mm512_setzero_ps());
-
+    const __m512 c1 = _mm512_set1_ps(0.686722457f);
+    const __m512 c2 = _mm512_set1_ps(0.120977722f);
+    const __m512 c3 = _mm512_set1_ps(0.994955957f);
+    r0 = _mm512_fmadd_ps(x, c2, c1);
+    r0 = _mm512_fmadd_ps(r0, r0, r3);
+    r0 = _mm512_min_ps(r0, c3);
     return r0;
 }
 #endif

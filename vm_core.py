@@ -1,6 +1,6 @@
 import numpy as np
 from numba import njit, prange
-from config import NUM_ISLANDS, ISLAND_POP, PROG_LEN, NUM_REGS, NUM_CONSTS, NUM_OPS, ALLOW_BIT_OPS, IS_2D
+from config import NUM_ISLANDS, ISLAND_POP, PROG_LEN, NUM_REGS, NUM_CONSTS, NUM_OPS, ALLOW_BIT_OPS, IS_2D, USE_ABS_ERROR
 from isa import (
     OP_NOP, OP_MOV, OP_ADD, OP_SUB, OP_MUL, OP_FMA, OP_RCP, OP_MAX0, OP_ABS,
     OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_SHR1, OP_CVT_F2I, OP_CVT_I2F,
@@ -85,13 +85,13 @@ def evaluate_individual(prog: np.ndarray, consts: np.ndarray, X: np.ndarray, Y: 
         if i == 0: first_pred = pred
         elif pred != first_pred: is_constant = False
         zt = float(Z_true[i])
-        total_err += abs(float(pred) - zt) if IS_2D else (abs(float(pred) - zt) / max(abs(zt), 1e-3))
+        total_err += abs(float(pred) - zt) if USE_ABS_ERROR else (abs(float(pred) - zt) / max(abs(zt), 1e-3))
     if is_constant: return 1e9
     for i in range(probe, n):
         pred = eval_program_single(prog, consts, X[i], Y[i])
         if np.isnan(pred) or np.isinf(pred): return 1e12
         zt = float(Z_true[i])
-        total_err += abs(float(pred) - zt) if IS_2D else (abs(float(pred) - zt) / max(abs(zt), 1e-3))
+        total_err += abs(float(pred) - zt) if USE_ABS_ERROR else (abs(float(pred) - zt) / max(abs(zt), 1e-3))
     return total_err / n
 
 @njit(cache=True)
@@ -289,6 +289,6 @@ def run_million_exam(prog, consts, X_val, Y_val, Z_val):
     for i in prange(n):
         pred = eval_program_single(prog, consts, X_val[i], Y_val[i])
         zt = float(Z_val[i])
-        errs[i] = abs(float(pred) - zt) if IS_2D else (abs(float(pred) - zt) / max(abs(zt), 1e-3))
-    f = 1.0 if IS_2D else 100.0
+        errs[i] = abs(float(pred) - zt) if USE_ABS_ERROR else (abs(float(pred) - zt) / max(abs(zt), 1e-3))
+    f = 100.0 if not USE_ABS_ERROR else 1.0
     return np.mean(errs) * f, np.max(errs) * f

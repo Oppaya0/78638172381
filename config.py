@@ -73,3 +73,6 @@ elif ACTIVE_PRESET == "fast_hypot":
 
 PROG_LEN = 18 if IS_2D else 12
 NUM_OPS = TOTAL_OPS if ALLOW_BIT_OPS else 11
+USE_ABS_ERROR = (IS_2D and PRESET_NAME in ("fast_atan2", "fast_hypot", "fast_pow")) or (
+    PRESET_NAME in ("fast_silu", "fast_gelu", "fast_sigmoid")
+)
