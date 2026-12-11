@@ -5,17 +5,17 @@
 #include <cstring>
 #include <immintrin.h>
 
-// High-Prec (12..22 тактов) | Cycles: 14 | Mean Err: 9.4627519699498633e-05% | Max Err: 0.0022043811091369426%
+// High-Prec (12..22 тактов) | Cycles: 14 | Mean Err: 2.0555509362387845e-05% | Max Err: 0.00029799611367222216%
 inline float fast_log_tier3_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
     float r2 = 0.0f;
     float r3 = 0.0f;
-    const float c0 = 0.999999285f; // 0x3f7ffff4
-    const float c1 = 2.00000048f; // 0x40000002
-    const float c2 = 0.33333388f; // 0x3eaaaabd
-    const float c3 = 0.215566561f; // 0x3e5cbd7b
-    const float c4 = 0.69314754f; // 0x3f31721e
+    const float c0 = 1.0f; // 0x3f800000
+    const float c1 = 2.00008225f; // 0x40000159
+    const float c2 = 0.331061751f; // 0x3ea980ed
+    const float c3 = 0.234291479f; // 0x3e6fea1b
+    const float c4 = 0.693147242f; // 0x3f317219
     {
         float _v = std::fabs(x);
         std::uint32_t _bits; std::memcpy(&_bits, &_v, sizeof(_bits));
@@ -64,11 +64,11 @@ inline __m256 fast_log_tier3_avx2(__m256 x) noexcept {
     __m256 r1 = _mm256_setzero_ps();
     __m256 r2 = _mm256_setzero_ps();
     __m256 r3 = _mm256_setzero_ps();
-    const __m256 c0 = _mm256_set1_ps(0.999999285f);
-    const __m256 c1 = _mm256_set1_ps(2.00000048f);
-    const __m256 c2 = _mm256_set1_ps(0.33333388f);
-    const __m256 c3 = _mm256_set1_ps(0.215566561f);
-    const __m256 c4 = _mm256_set1_ps(0.69314754f);
+    const __m256 c0 = _mm256_set1_ps(1.0f);
+    const __m256 c1 = _mm256_set1_ps(2.00008225f);
+    const __m256 c2 = _mm256_set1_ps(0.331061751f);
+    const __m256 c3 = _mm256_set1_ps(0.234291479f);
+    const __m256 c4 = _mm256_set1_ps(0.693147242f);
     const __m256 two = _mm256_set1_ps(2.0f);
     {
         const __m256 _abs = _mm256_andnot_ps(_mm256_set1_ps(-0.0f), x);
@@ -124,11 +124,11 @@ inline __m512 fast_log_tier3_avx512(__m512 x) noexcept {
     __m512 r1 = _mm512_setzero_ps();
     __m512 r2 = _mm512_setzero_ps();
     __m512 r3 = _mm512_setzero_ps();
-    const __m512 c0 = _mm512_set1_ps(0.999999285f);
-    const __m512 c1 = _mm512_set1_ps(2.00000048f);
-    const __m512 c2 = _mm512_set1_ps(0.33333388f);
-    const __m512 c3 = _mm512_set1_ps(0.215566561f);
-    const __m512 c4 = _mm512_set1_ps(0.69314754f);
+    const __m512 c0 = _mm512_set1_ps(1.0f);
+    const __m512 c1 = _mm512_set1_ps(2.00008225f);
+    const __m512 c2 = _mm512_set1_ps(0.331061751f);
+    const __m512 c3 = _mm512_set1_ps(0.234291479f);
+    const __m512 c4 = _mm512_set1_ps(0.693147242f);
     const __m512 two = _mm512_set1_ps(2.0f);
     {
         const __m512 _abs = _mm512_andnot_ps(_mm512_set1_ps(-0.0f), x);

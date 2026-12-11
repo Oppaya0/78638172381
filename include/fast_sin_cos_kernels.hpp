@@ -1,12 +1,12 @@
-// Hall-of-Fame kernels
+// Remez-Polished Hall-of-Fame Kernels (1D) for fast_sin_cos
 #pragma once
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <immintrin.h>
 
-// Balanced (6..12 тактов) | Cycles: 8 | Mean: 2.7913763681453929e-08 abs | Max: 1.1920928955078125e-07 abs
-inline void fast_sin_cos_tier2_scalar(float x, float* out_sin, float* out_cos) noexcept {
+// Balanced (6..12 тактов) | Cycles: 8.0 | Mean: 0.00000 abs | Max: 0.00000 abs
+inline void fast_sin_cos_tier1_scalar(float x, float* out_sin, float* out_cos) noexcept {
     float r0 = x;
     float r1 = 0.0f;
     {
@@ -27,7 +27,7 @@ inline void fast_sin_cos_tier2_scalar(float x, float* out_sin, float* out_cos) n
 }
 
 #if defined(__AVX2__)
-inline void fast_sin_cos_tier2_avx2(__m256 x, __m256* out_sin, __m256* out_cos) noexcept {
+inline void fast_sin_cos_tier1_avx2(__m256 x, __m256* out_sin, __m256* out_cos) noexcept {
     __m256 r0 = x;
     __m256 r1 = _mm256_setzero_ps();
     {
@@ -59,7 +59,7 @@ inline void fast_sin_cos_tier2_avx2(__m256 x, __m256* out_sin, __m256* out_cos) 
 #endif
 
 #if defined(__AVX512F__)
-inline void fast_sin_cos_tier2_avx512(__m512 x, __m512* out_sin, __m512* out_cos) noexcept {
+inline void fast_sin_cos_tier1_avx512(__m512 x, __m512* out_sin, __m512* out_cos) noexcept {
     __m512 r0 = x;
     __m512 r1 = _mm512_setzero_ps();
     {
@@ -89,3 +89,4 @@ inline void fast_sin_cos_tier2_avx512(__m512 x, __m512* out_sin, __m512* out_cos
     return;
 }
 #endif
+

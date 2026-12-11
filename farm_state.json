@@ -1,7 +1,23 @@
 {
   "stale_runs": {
-    "fast_gaussian": 1,
-    "fast_erf": 0,
-    "fast_bessel_j0": 1
+    "fast_gaussian": 2,
+    "fast_erf": 2,
+    "fast_bessel_j0": 4,
+    "fast_hypot": 2,
+    "fast_atan2": 2,
+    "fast_log": 1,
+    "fast_gelu": 1,
+    "fast_sin_cos": 0,
+    "fast_inv_sqrt_rsqrt": 1,
+    "fast_sigmoid": 1,
+    "fast_gravity_falloff": 2,
+    "fast_quat_slerp_approx": 1,
+    "fast_silu": 1,
+    "fast_cbrt": 1,
+    "fast_pow": 1,
+    "fast_rsqrt": 2,
+    "fast_exp_decay": 1,
+    "fast_exp": 1,
+    "fast_smoothstep_hermite": 3
   }
 }

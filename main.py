@@ -26,6 +26,7 @@ HOF_PATH = os.path.join(PROJECT_ROOT, "hall_of_fame.json")
 NEW_PRESETS = (
     "fast_rsqrt",
     "fast_rsqrt",
+    "fast_rsqrt",
     "fast_inv_sqrt_rsqrt",
     "fast_exp_decay",
     "fast_smoothstep_hermite",
@@ -45,6 +46,7 @@ def _seed_new_preset(prog, consts):
         )
 
     if PRESET_NAME in ("fast_rsqrt",
+    "fast_rsqrt",
     "fast_rsqrt",
     "fast_inv_sqrt_rsqrt", "fast_gravity_falloff"):
         consts[0] = np.asarray([0x5F3759DF], dtype=np.uint32).view(np.float32)[0]
