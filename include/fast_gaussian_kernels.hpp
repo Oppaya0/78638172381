@@ -5,13 +5,13 @@
 #include <cstring>
 #include <immintrin.h>
 
-// Ultra-Fast (<= 6 тактов) | Cycles: 5 | Mean: 0.018812059242415125 abs | Max: 0.058444857597351074 abs
+// Ultra-Fast (<= 6 тактов) | Cycles: 5 | Mean: 0.018812370790758055 abs | Max: 0.05844348669052124 abs
 inline float fast_gaussian_tier1_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
     float r2 = 0.0f;
-    const float c0 = 0.471010029f; // 0x3ef1283a
-    const float c2 = 0.500246882f; // 0x3f00102e
+    const float c0 = 0.470999539f; // 0x3ef126da
+    const float c2 = 0.500235021f; // 0x3f000f67
     const float c4 = 0.352044076f; // 0x3eb43f1f
     r1 = x * x;
     r2 = r1 * r1 + c2;
@@ -35,8 +35,8 @@ inline __m256 fast_gaussian_tier1_avx2(__m256 x) noexcept {
     __m256 r0 = x;
     __m256 r1 = _mm256_setzero_ps();
     __m256 r2 = _mm256_setzero_ps();
-    const __m256 c0 = _mm256_set1_ps(0.471010029f);
-    const __m256 c2 = _mm256_set1_ps(0.500246882f);
+    const __m256 c0 = _mm256_set1_ps(0.470999539f);
+    const __m256 c2 = _mm256_set1_ps(0.500235021f);
     const __m256 c4 = _mm256_set1_ps(0.352044076f);
     const __m256 two = _mm256_set1_ps(2.0f);
     r1 = _mm256_mul_ps(x, x);
@@ -62,8 +62,8 @@ inline __m512 fast_gaussian_tier1_avx512(__m512 x) noexcept {
     __m512 r0 = x;
     __m512 r1 = _mm512_setzero_ps();
     __m512 r2 = _mm512_setzero_ps();
-    const __m512 c0 = _mm512_set1_ps(0.471010029f);
-    const __m512 c2 = _mm512_set1_ps(0.500246882f);
+    const __m512 c0 = _mm512_set1_ps(0.470999539f);
+    const __m512 c2 = _mm512_set1_ps(0.500235021f);
     const __m512 c4 = _mm512_set1_ps(0.352044076f);
     const __m512 two = _mm512_set1_ps(2.0f);
     r1 = _mm512_mul_ps(x, x);
