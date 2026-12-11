@@ -1,5 +1,6 @@
 {
   "stale_runs": {
+<<<<<<< Updated upstream
     "fast_gaussian": 8,
     "fast_erf": 8,
     "fast_bessel_j0": 10,
@@ -19,5 +20,26 @@
     "fast_exp_decay": 7,
     "fast_exp": 5,
     "fast_smoothstep_hermite": 9
+=======
+    "fast_gaussian": 10,
+    "fast_erf": 10,
+    "fast_bessel_j0": 10,
+    "fast_hypot": 10,
+    "fast_atan2": 10,
+    "fast_log": 10,
+    "fast_gelu": 10,
+    "fast_sin_cos": 10,
+    "fast_inv_sqrt_rsqrt": 10,
+    "fast_sigmoid": 10,
+    "fast_gravity_falloff": 10,
+    "fast_quat_slerp_approx": 10,
+    "fast_silu": 10,
+    "fast_cbrt": 10,
+    "fast_pow": 10,
+    "fast_rsqrt": 10,
+    "fast_exp_decay": 10,
+    "fast_exp": 10,
+    "fast_smoothstep_hermite": 10
+>>>>>>> Stashed changes
   }
 }

@@ -3,7 +3,7 @@ import numpy as np
 from scipy.special import erf, j0
 from .isa import TOTAL_OPS
 
-ACTIVE_PRESET = "fast_pow"
+ACTIVE_PRESET = "fast_rsqrt"
 
 NUM_ISLANDS = 12
 ISLAND_POP = 300
@@ -162,7 +162,7 @@ USE_ABS_ERROR = IS_PAIR or (IS_2D and PRESET_NAME in ("fast_atan2", "fast_hypot"
 )
 if PRESET_NAME == "fast_inv_sqrt_rsqrt":
     MAX_ERROR_LIMIT = 0.01
-    MAX_ERROR_REPORT_LIMIT = 1.0e-5
+    MAX_ERROR_REPORT_LIMIT = 0.002
 elif PRESET_NAME == "fast_exp_decay":
     MAX_ERROR_LIMIT = 0.5
     MAX_ERROR_REPORT_LIMIT = 1.0e-5

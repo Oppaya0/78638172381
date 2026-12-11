@@ -1,8 +1,14 @@
 # Fast-Math & Physics Kernel Crafter — Benchmarks
 
+<<<<<<< Updated upstream
 **Generated:** 2026-12-11T08:05:45Z
 
 ## Benchmark results — generated 2026-12-11T08:05:45Z
+=======
+**Generated:** 2026-12-11T08:07:04Z
+
+## Benchmark results — generated 2026-12-11T08:07:04Z
+>>>>>>> Stashed changes
 
 **Target:** AMD Ryzen 5 7600X / Zen 4 Native AVX-512. Cycles are the optimizer's instruction-cost estimates, not measured hardware cycle counters.
 
