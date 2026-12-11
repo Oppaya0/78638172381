@@ -2,9 +2,9 @@ import os
 import json
 import numpy as np
 from scipy.optimize import minimize
-from config import PRESET_NAME, IS_2D, X_MIN, X_MAX, Y_MIN, Y_MAX, PROG_LEN, NUM_REGS, USE_LOG_GRID, target_function
+from config import PRESET_NAME, IS_2D, IS_PAIR, USE_ABS_ERROR, X_MIN, X_MAX, Y_MIN, Y_MAX, PROG_LEN, NUM_REGS, USE_LOG_GRID, target_function
 from isa import OP_NOP
-from vm_core import eval_program_single, run_million_exam
+from vm_core import eval_program_single, eval_program_pair, run_million_exam
 from codegen import generate_cpp_header
 
 HOF_FILE = "hall_of_fame.json"
@@ -22,17 +22,24 @@ def _build_dense_grid(n_pts=32768):
     else:
         x = (np.geomspace if USE_LOG_GRID else np.linspace)(X_MIN, X_MAX, n_pts).astype(np.float32)
         y = np.zeros_like(x, dtype=np.float32)
-    z = target_function(x, y).astype(np.float32)
+    values = target_function(x, y)
+    z = np.stack((values[0].astype(np.float32), values[1].astype(np.float32))) if IS_PAIR else values.astype(np.float32)
     return x, y, z
 
 def _eval_vec(prog, consts, X, Y):
     n = X.shape[0]
-    out = np.empty(n, dtype=np.float32)
+    out = np.empty((2, n), dtype=np.float32) if IS_PAIR else np.empty(n, dtype=np.float32)
     for i in range(n):
-        v = eval_program_single(prog, consts, X[i], Y[i])
-        if np.isnan(v) or np.isinf(v):
-            return None
-        out[i] = v
+        if IS_PAIR:
+            sin_value, cos_value = eval_program_pair(prog, consts, X[i], Y[i])
+            if not np.isfinite(sin_value) or not np.isfinite(cos_value):
+                return None
+            out[0, i], out[1, i] = sin_value, cos_value
+        else:
+            v = eval_program_single(prog, consts, X[i], Y[i])
+            if np.isnan(v) or np.isinf(v):
+                return None
+            out[i] = v
     return out
 
 def polish_minimax_irls(prog: np.ndarray, init_consts: np.ndarray, X, Y, Z_true, iters=8):
@@ -48,7 +55,7 @@ def polish_minimax_irls(prog: np.ndarray, init_consts: np.ndarray, X, Y, Z_true,
         if pred is None:
             return None
         diff = np.abs(pred.astype(np.float64) - Z_true.astype(np.float64))
-        return diff if IS_2D else (diff / np.maximum(np.abs(Z_true.astype(np.float64)), 1e-3))
+        return diff if USE_ABS_ERROR else (diff / np.maximum(np.abs(Z_true.astype(np.float64)), 1e-3))
 
     err0 = get_err(best_c)
     if err0 is None:
@@ -100,9 +107,10 @@ def run_remez_pass():
     rng = np.random.default_rng(42)
     X_val = rng.uniform(X_MIN, X_MAX, 1_000_000).astype(np.float32)
     Y_val = rng.uniform(Y_MIN, Y_MAX, 1_000_000).astype(np.float32) if IS_2D else np.zeros(1_000_000, dtype=np.float32)
-    Z_val = target_function(X_val, Y_val).astype(np.float32)
+    values = target_function(X_val, Y_val)
+    Z_val = np.stack((values[0].astype(np.float32), values[1].astype(np.float32))) if IS_PAIR else values.astype(np.float32)
 
-    unit = "abs" if IS_2D else "%"
+    unit = "abs" if IS_2D or IS_PAIR else "%"
     updated = False
     for idx_t, (t_name, t_data) in enumerate(preset_hof.items(), 1):
         if "prog" not in t_data or "consts" not in t_data:

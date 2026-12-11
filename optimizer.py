@@ -1,59 +1,99 @@
 import numpy as np
 from numba import njit
 from scipy.optimize import minimize, differential_evolution
-from config import PROG_LEN, NUM_REGS, ALLOW_BIT_OPS, USE_ABS_ERROR
+from config import PROG_LEN, NUM_REGS, ALLOW_BIT_OPS, USE_ABS_ERROR, IS_PAIR
 from isa import (
     OP_COSTS, OP_NOP, OP_ADD, OP_SUB, OP_MUL, OP_FMA, OP_RCP,
     OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_SHR1,
-    OP_CVT_F2I, OP_CVT_I2F, OP_SEL_LT
+    OP_CVT_F2I, OP_CVT_I2F, OP_SEL_LT, OP_LDEXP, OP_SINCOS, OP_ATAN2
 )
-from vm_core import eval_program_single, evaluate_individual
+from vm_core import (
+    eval_program_single, eval_program_pair, evaluate_individual, VALIDATION_X, VALIDATION_Y,
+)
 
 @njit(cache=True)
 def evaluate_minimax_njit(prog, consts, X, Y, Z_true):
     n = X.shape[0]
     if n == 0:
-        return 1e12
+        return np.inf
+
+    for i in range(consts.shape[0]):
+        if not np.isfinite(consts[i]):
+            return np.inf
+    for i in range(VALIDATION_X.shape[0]):
+        if IS_PAIR:
+            pred_s, pred_c = eval_program_pair(prog, consts, VALIDATION_X[i], VALIDATION_Y[i])
+            if not np.isfinite(pred_s) or not np.isfinite(pred_c):
+                return np.inf
+        else:
+            pred = eval_program_single(prog, consts, VALIDATION_X[i], VALIDATION_Y[i])
+            if not np.isfinite(pred):
+                return np.inf
 
     total_err = 0.0
     max_e = 0.0
     first_pred = np.float32(0.0)
+    first_cos = np.float32(0.0)
     is_constant = True
     probe = min(32, n)
     for i in range(n):
-        pred = eval_program_single(prog, consts, X[i], Y[i])
-        if np.isnan(pred) or np.isinf(pred):
-            return 1e12
-        if i == 0:
-            first_pred = pred
-        elif i < probe and pred != first_pred:
-            is_constant = False
-
-        zt = float(Z_true[i])
-        err = abs(float(pred) - zt) if USE_ABS_ERROR else (abs(float(pred) - zt) / max(abs(zt), 1e-3))
-        total_err += err
-        if i % 4 == 0 and err > max_e:
-            max_e = err
+        if IS_PAIR:
+            pred, pred_cos = eval_program_pair(prog, consts, X[i], Y[i])
+            if not np.isfinite(pred) or not np.isfinite(pred_cos):
+                return np.inf
+            if i == 0:
+                first_pred, first_cos = pred, pred_cos
+            elif i < probe and (pred != first_pred or pred_cos != first_cos):
+                is_constant = False
+            for output, value in ((0, pred), (1, pred_cos)):
+                zt = float(Z_true[output, i])
+                err = abs(float(value) - zt) if USE_ABS_ERROR else (abs(float(value) - zt) / max(abs(zt), 1e-3))
+                total_err += err
+                if i % 4 == 0 and err > max_e:
+                    max_e = err
+        else:
+            pred = eval_program_single(prog, consts, X[i], Y[i])
+            if not np.isfinite(pred):
+                return np.inf
+            if i == 0:
+                first_pred = pred
+            elif i < probe and pred != first_pred:
+                is_constant = False
+            zt = float(Z_true[i])
+            err = abs(float(pred) - zt) if USE_ABS_ERROR else (abs(float(pred) - zt) / max(abs(zt), 1e-3))
+            total_err += err
+            if i % 4 == 0 and err > max_e:
+                max_e = err
 
     if is_constant:
         return 1e9
-    return 0.75 * (total_err / n) + 0.25 * max_e
+    return 0.75 * (total_err / (n * (2 if IS_PAIR else 1))) + 0.25 * max_e
 
 
 def eliminate_dead_code(prog: np.ndarray):
     clean = prog.copy()
-    live, cycles = {0}, 0.0
+    live, cycles = ({0, 1} if IS_PAIR else {0}), 0.0
     for i in range(PROG_LEN - 1, -1, -1):
         op = clean[i, 0]
         if op == OP_NOP: continue
         dst = clean[i, 1]
+        if op == OP_SINCOS:
+            if 0 not in live and 1 not in live:
+                clean[i, 0] = OP_NOP
+                continue
+            cycles += OP_COSTS[op]
+            live.discard(0)
+            live.discard(1)
+            src = clean[i, 2]
+            if 0 <= src < (NUM_REGS - 2): live.add(src)
+            continue
         if dst not in live:
             clean[i, 0] = OP_NOP
             continue
         cycles += OP_COSTS[op]
         live.remove(dst)
         args = [clean[i, 2]]
-        if op in (OP_ADD, OP_SUB, OP_MUL, OP_FMA, OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_SEL_LT):
+        if op in (OP_ADD, OP_SUB, OP_MUL, OP_FMA, OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_SEL_LT, OP_LDEXP, OP_ATAN2):
             args.append(clean[i, 3])
         if op in (OP_FMA, OP_SEL_LT):
             args.append(clean[i, 4])
@@ -69,7 +109,7 @@ def polish_constants(prog, init_consts, X, Y, Z_true, fast_mode: bool = False):
     best_c = init_consts.copy()
     best_loss = _minimax_loss(prog, best_c, X, Y, Z_true)
     used, bit_used = set(), set()
-    binary_ops = (OP_ADD, OP_SUB, OP_MUL, OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND)
+    binary_ops = (OP_ADD, OP_SUB, OP_MUL, OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_LDEXP, OP_ATAN2)
     bit_ops = (OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_SHR1)
     for i in range(PROG_LEN):
         op = prog[i, 0]

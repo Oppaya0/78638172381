@@ -18,8 +18,16 @@ OP_SHR1      = 14  # dst = bits_to_float(float_to_bits(src1) >> 1)
 OP_CVT_F2I   = 15  # dst = bits_to_float(int32(src1))
 OP_CVT_I2F   = 16  # dst = float(float_to_bits(src1))
 OP_SEL_LT    = 17  # dst = (src1 < 0.0f) ? src2 : src3
-TOTAL_OPS    = 18
+OP_FREXP_EXP = 18  # dst = floor(log2(abs(src1))) for finite nonzero src1
+OP_FREXP_MANT= 19  # dst = abs(src1) / 2**OP_FREXP_EXP(src1), in [1, 2)
+OP_LDEXP     = 20  # dst = src1 * 2**trunc(src2)
+OP_ROUND_INT = 21  # dst = nearest integer to src1, ties to even
+OP_SINCOS    = 22  # pair preset: writes reduced sin(x) to r0 and cos(x) to r1
+OP_CBRT_SEED = 23  # dst = IEEE-754 bit-hack initial estimate for cbrt(src1)
+OP_ATAN2     = 24  # dst = octant-reduced atan2(src2, src1), including signed-zero quadrants
+TOTAL_OPS    = 25
 
 OP_COSTS = np.array([
-    0.0, 0.5, 1.0, 1.0, 1.0, 1.5, 1.5, 0.5, 0.5, 0.5, 0.5, 2.0, 1.0, 1.0, 1.0, 1.5, 1.5, 1.0
+    0.0, 0.5, 1.0, 1.0, 1.0, 1.5, 1.5, 0.5, 0.5, 0.5, 0.5, 2.0, 1.0,
+    1.0, 1.0, 1.5, 1.5, 1.0, 1.0, 1.0, 1.5, 1.0, 8.0, 2.0, 13.0
 ], dtype=np.float64)

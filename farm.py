@@ -2,6 +2,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import time
 import subprocess
 from pathlib import Path
@@ -31,6 +32,9 @@ presets = [
     "fast_atan2",
     "fast_hypot",
     "fast_pow",
+    "fast_sin_cos",
+    "fast_cbrt",
+    "fast_log",
 ]
 
 print(f"[*] Запуск автономного фарма на {MAX_MINUTES} минут. Пресеты: {presets}")
@@ -59,13 +63,22 @@ try:
             with open(CONFIG_PATH, "w", encoding="utf-8") as f:
                 f.write(updated)
 
-            result = subprocess.run([sys.executable, "main.py"], cwd=ROOT)
-            if result.returncode != 0:
-                raise SystemExit(result.returncode)
+            with tempfile.TemporaryDirectory(prefix=f"numba-{preset}-") as cache_dir:
+                environment = os.environ.copy()
+                environment["NUMBA_CACHE_DIR"] = cache_dir
+                result = subprocess.run(
+                    [sys.executable, "main.py"], cwd=ROOT, env=environment
+                )
+                if result.returncode != 0:
+                    raise SystemExit(result.returncode)
 
-            result = subprocess.run([sys.executable, "remez_polisher.py"], cwd=ROOT)
-            if result.returncode != 0:
-                raise SystemExit(result.returncode)
+                result = subprocess.run(
+                    [sys.executable, "remez_polisher.py"],
+                    cwd=ROOT,
+                    env=environment,
+                )
+                if result.returncode != 0:
+                    raise SystemExit(result.returncode)
 
             timestamp = time.strftime("%H%M%S")
             for filename in os.listdir(ROOT):

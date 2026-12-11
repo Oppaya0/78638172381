@@ -8,26 +8,43 @@ import numpy as np
 from config import (
     NUM_ISLANDS, ISLAND_POP, PROG_LEN, NUM_REGS, NUM_CONSTS,
     GENERATIONS, MIGRATION_INTERVAL, TRAIN_SAMPLES, POLISH_SAMPLES, VAL_SAMPLES,
-    X_MIN, X_MAX, Y_MIN, Y_MAX, IS_2D, USE_ABS_ERROR, USE_LOG_GRID, NUM_OPS, PRESET_NAME, target_function
+    X_MIN, X_MAX, Y_MIN, Y_MAX, IS_2D, IS_PAIR, USE_ABS_ERROR, USE_LOG_GRID, NUM_OPS, PRESET_NAME, target_function
 )
 from isa import OP_NOP
-from vm_core import evaluate_individual, evolve_islands_step, run_million_exam, seed_2d_skeleton
+from vm_core import evaluate_individual, evolve_islands_step, run_million_exam, seed_2d_skeleton, seed_preset_skeleton
 from optimizer import eliminate_dead_code, polish_constants
 from codegen import generate_cpp_header
 from sync_hof import sync_from_github, write_preset_header
 from generate_report import generate_report
+
+def _target_values(x, y):
+    values = target_function(x, y)
+    if IS_PAIR:
+        return np.stack((values[0].astype(np.float32), values[1].astype(np.float32)))
+    return values.astype(np.float32)
+
 
 def _init_population(rng, progs, consts, fitness, X_train, Y_train, Z_train, skel_prob):
     tot_in = NUM_REGS + NUM_CONSTS
     n_isl = progs.shape[0]
     for isl in range(n_isl):
         for p in range(ISLAND_POP):
-            if IS_2D and p < int(ISLAND_POP * skel_prob):
-                m = 4 if PRESET_NAME == "fast_pow" else (2 + (p % 2) if PRESET_NAME == "fast_hypot" else (p % 2))
-                seed_2d_skeleton(progs[isl, p], consts[isl, p], m)
-                if PRESET_NAME == "fast_pow":
-                    consts[isl, p, :4] *= rng.uniform(0.98, 1.02, size=4).astype(np.float32)
+            seedable = IS_2D or PRESET_NAME in ("fast_exp", "fast_log", "fast_cbrt", "fast_sin_cos")
+            if seedable and p < int(ISLAND_POP * skel_prob):
+                if PRESET_NAME == "fast_atan2":
+                    seed_preset_skeleton(progs[isl, p], consts[isl, p], 5)
+                elif PRESET_NAME == "fast_hypot":
+                    seed_2d_skeleton(progs[isl, p], consts[isl, p], 2 + (p % 2))
                 else:
+                    mode = {
+                        "fast_sin_cos": 0,
+                        "fast_cbrt": 1,
+                        "fast_log": 2,
+                        "fast_exp": 3,
+                        "fast_pow": 4,
+                    }[PRESET_NAME]
+                    seed_preset_skeleton(progs[isl, p], consts[isl, p], mode)
+                if PRESET_NAME in ("fast_atan2", "fast_hypot"):
                     consts[isl, p, :3] *= rng.uniform(0.85, 1.15, size=3).astype(np.float32)
             else:
                 ops = rng.integers(1, NUM_OPS, size=PROG_LEN)
@@ -53,7 +70,7 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
     stagnation_limit = mp.get("stagnation_limit", 100)
 
     dim = "2D" if IS_2D else "1D"
-    print(f"[*] Fast-Math Crafter v6.2 ({dim}) | Цель: {PRESET_NAME} | Потоков: {NUM_ISLANDS}")
+    print(f"[*] Fast-Math Crafter v6.3 ({dim}) | Цель: {PRESET_NAME} | Потоков: {NUM_ISLANDS}")
     t0 = time.perf_counter()
     rng = np.random.default_rng(seed)
 
@@ -88,8 +105,8 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
         Y_train = np.zeros_like(X_train, dtype=np.float32)
         Y_polish = np.zeros_like(X_polish, dtype=np.float32)
 
-    Z_train = target_function(X_train, Y_train).astype(np.float32)
-    Z_polish = target_function(X_polish, Y_polish).astype(np.float32)
+    Z_train = _target_values(X_train, Y_train)
+    Z_polish = _target_values(X_polish, Y_polish)
 
     mut_rates = np.linspace(mut_lo, mut_hi, NUM_ISLANDS).astype(np.float64)
     locked = np.zeros(NUM_ISLANDS, dtype=np.int32)
@@ -98,11 +115,37 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
     fitness = np.full((NUM_ISLANDS, ISLAND_POP), 1e12, dtype=np.float64)
 
     _init_population(rng, progs, consts, fitness, X_train, Y_train, Z_train, skel_prob)
+    high_prec_limit = 40.0 if PRESET_NAME == "fast_pow" else 22.0
+    high_prec_range = "12..40" if PRESET_NAME == "fast_pow" else "12..22"
     buckets = {
         "Ultra-Fast (<= 6 тактов)":   {"min": 0.1,   "max": 6.0,  "err": 1e12, "prog": None, "consts": None, "cyc": 0.0},
         "Balanced (6..12 тактов)":    {"min": 6.01,  "max": 12.0, "err": 1e12, "prog": None, "consts": None, "cyc": 0.0},
-        "High-Prec (12..22 тактов)":  {"min": 12.01, "max": 22.0, "err": 1e12, "prog": None, "consts": None, "cyc": 0.0},
+        f"High-Prec ({high_prec_range} тактов)": {"min": 12.01, "max": high_prec_limit, "err": 1e12, "prog": None, "consts": None, "cyc": 0.0},
     }
+    seed_modes = {
+        "fast_sin_cos": 0,
+        "fast_cbrt": 1,
+        "fast_log": 2,
+        "fast_exp": 3,
+        "fast_pow": 4,
+        "fast_atan2": 5,
+    }
+    if PRESET_NAME in seed_modes:
+        seed_prog = np.zeros((PROG_LEN, 5), dtype=np.int32)
+        seed_consts = np.zeros(NUM_CONSTS, dtype=np.float32)
+        seed_preset_skeleton(seed_prog, seed_consts, seed_modes[PRESET_NAME])
+        seed_prog, seed_cycles = eliminate_dead_code(seed_prog)
+        for bucket in buckets.values():
+            if bucket["min"] <= seed_cycles <= bucket["max"]:
+                seed_error = evaluate_individual(seed_prog, seed_consts, X_train, Y_train, Z_train)
+                if seed_error < bucket["err"]:
+                    bucket.update(
+                        err=seed_error,
+                        prog=seed_prog.copy(),
+                        consts=seed_consts.copy(),
+                        cyc=seed_cycles,
+                    )
+                break
     unit = "abs" if USE_ABS_ERROR else "%"
     disp = 1.0 if USE_ABS_ERROR else 100.0
     best_hist, stag_gens = np.min(fitness), 0
@@ -147,7 +190,7 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
     print("\n[*] Фаза 2: Финальная полировка + Экзамен 1M точек...")
     X_val = rng.uniform(X_MIN, X_MAX, VAL_SAMPLES).astype(np.float32)
     Y_val = rng.uniform(Y_MIN, Y_MAX, VAL_SAMPLES).astype(np.float32) if IS_2D else np.zeros(VAL_SAMPLES, dtype=np.float32)
-    Z_val = target_function(X_val, Y_val).astype(np.float32)
+    Z_val = _target_values(X_val, Y_val)
 
     results = {}
     out_fn = f"{PRESET_NAME}_kernels.hpp"

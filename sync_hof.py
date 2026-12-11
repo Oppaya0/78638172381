@@ -8,6 +8,7 @@ import tempfile
 import urllib.error
 import urllib.request
 
+from codegen import sanitize_cpp_header
 from generate_report import generate_report
 
 
@@ -126,6 +127,23 @@ def _score(entry):
     return 0.75 * mean + 0.25 * maximum
 
 
+def _uses_obsolete_reciprocal_guard(preset, entry):
+    if preset not in {"fast_exp", "fast_pow", "fast_atan2"} or not isinstance(entry, dict):
+        return False
+    cpp = entry.get("cpp")
+    if isinstance(cpp, str) and "1.0e-5f" in cpp:
+        return True
+    try:
+        mean, maximum = float(entry["mean"]), float(entry["max"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    if preset == "fast_exp":
+        return maximum > 5.0
+    if preset == "fast_pow":
+        return maximum > 1.0
+    return maximum > 0.01
+
+
 def _atomic_write(path, text):
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
@@ -183,9 +201,7 @@ def write_preset_header(preset, tiers, output_dir="."):
             f"{mean_label}: {float(entry['mean']):.17g}{unit_suffix} | "
             f"{max_label}: {float(entry['max']):.17g}{unit_suffix}"
         )
-        blocks.append(
-            f"{comment}\n{entry['cpp'].rstrip().replace('-0f', '-0.0f')}\n"
-        )
+        blocks.append(f"{comment}\n{sanitize_cpp_header(entry['cpp']).rstrip()}\n")
 
     output_path = os.path.join(output_dir, f"{preset}_kernels.hpp")
     _atomic_write(output_path, "\n".join(blocks))
@@ -212,6 +228,9 @@ def sync_from_github(
             merged[preset] = local_tiers
 
         for tier, remote_entry in remote_tiers.items():
+            if _uses_obsolete_reciprocal_guard(preset, remote_entry):
+                print(f"[sync] Skipping stale {preset}/{tier}: obsolete 1e-5 reciprocal guard.")
+                continue
             remote_score = _score(remote_entry)
             if (
                 remote_score is None

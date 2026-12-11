@@ -15,6 +15,7 @@ POLISH_SAMPLES = 4096
 VAL_SAMPLES = 1_000_000
 
 IS_2D = False
+IS_PAIR = False
 Y_MIN, Y_MAX = 0.0, 0.0
 USE_LOG_GRID = False
 ALLOW_BIT_OPS = False
@@ -55,6 +56,27 @@ elif ACTIVE_PRESET == "fast_atan2":
     Y_MIN, Y_MAX = -10.0, 10.0
     def target_function(x, y): return np.arctan2(y, x)
 
+elif ACTIVE_PRESET == "fast_sin_cos":
+    PRESET_NAME = "fast_sin_cos"
+    IS_PAIR = True
+    ALLOW_BIT_OPS = True
+    X_MIN, X_MAX = -np.pi, np.pi
+    def target_function(x, y): return np.sin(x), np.cos(x)
+
+elif ACTIVE_PRESET == "fast_cbrt":
+    PRESET_NAME = "fast_cbrt"
+    ALLOW_BIT_OPS = True
+    USE_LOG_GRID = True
+    X_MIN, X_MAX = 1.0e-6, 1.0e6
+    def target_function(x, y): return np.cbrt(x)
+
+elif ACTIVE_PRESET == "fast_log":
+    PRESET_NAME = "fast_log"
+    ALLOW_BIT_OPS = True
+    USE_LOG_GRID = True
+    X_MIN, X_MAX = 1.0e-6, 1.0e6
+    def target_function(x, y): return np.log(x)
+
 elif ACTIVE_PRESET == "fast_pow":
     PRESET_NAME = "fast_pow"
     IS_2D = True
@@ -71,8 +93,8 @@ elif ACTIVE_PRESET == "fast_hypot":
     Y_MIN, Y_MAX = -100.0, 100.0
     def target_function(x, y): return np.hypot(x, y)
 
-PROG_LEN = 18 if IS_2D else 12
+PROG_LEN = 26 if ACTIVE_PRESET == "fast_pow" else (13 if ACTIVE_PRESET == "fast_exp" else (18 if IS_2D else 12))
 NUM_OPS = TOTAL_OPS if ALLOW_BIT_OPS else 11
-USE_ABS_ERROR = (IS_2D and PRESET_NAME in ("fast_atan2", "fast_hypot", "fast_pow")) or (
+USE_ABS_ERROR = IS_PAIR or (IS_2D and PRESET_NAME in ("fast_atan2", "fast_hypot", "fast_pow")) or (
     PRESET_NAME in ("fast_silu", "fast_gelu", "fast_sigmoid")
 )

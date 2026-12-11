@@ -13,6 +13,9 @@ PRESETS = (
     "fast_atan2",
     "fast_hypot",
     "fast_pow",
+    "fast_sin_cos",
+    "fast_cbrt",
+    "fast_log",
 )
 
 TARGET_ARCHITECTURE = "AMD Ryzen 5 7600X / Zen 4 Native AVX-512"
@@ -112,7 +115,7 @@ BASELINES = (
     ),
 )
 
-PERCENT_PRESETS = {"fast_exp", "fast_gelu", "fast_silu", "fast_rsqrt", "fast_sigmoid"}
+PERCENT_PRESETS = {"fast_exp", "fast_gelu", "fast_silu", "fast_rsqrt", "fast_sigmoid", "fast_cbrt", "fast_log"}
 
 
 def _finite_number(value):
@@ -303,6 +306,13 @@ def generate_report(hof_path="hall_of_fame.json", readme_path=None, benchmarks_p
         report,
         "",
     ]
+    native_marker = "## Native Zen 4 benchmark"
+    if os.path.exists(benchmarks_path):
+        with open(benchmarks_path, "r", encoding="utf-8") as file:
+            existing_benchmarks = file.read()
+        native_start = existing_benchmarks.find(native_marker)
+        if native_start >= 0:
+            benchmarks_lines.extend(["", existing_benchmarks[native_start:].rstrip(), ""])
     with open(benchmarks_path, "w", encoding="utf-8", newline="\n") as file:
         file.write("\n".join(benchmarks_lines))
     return readme_path, benchmarks_path

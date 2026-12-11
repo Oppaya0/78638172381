@@ -1,6 +1,10 @@
 import json
 import math
+import os
 import re
+import sys
+import subprocess
+import tempfile
 from pathlib import Path
 
 
@@ -13,8 +17,23 @@ PRESETS = (
     "fast_atan2",
     "fast_hypot",
     "fast_pow",
+    "fast_sin_cos",
+    "fast_cbrt",
+    "fast_log",
 )
 
+QUICK_OPTIMIZE_PRESETS = {
+    "fast_exp", "fast_pow", "fast_atan2",
+    "fast_sin_cos", "fast_cbrt", "fast_log",
+}
+MAX_ERROR_LIMITS = {
+    "fast_exp": 0.1,
+    "fast_pow": 1.0,
+    "fast_atan2": 0.01,
+    "fast_sin_cos": 1.0e-5,
+    "fast_cbrt": 0.1,
+    "fast_log": 0.1,
+}
 TIER_COMMENT = re.compile(
     r"^\s*//\s*(?P<tier>[^|\r\n]+?)\s*\|\s*"
     r"Cycles:\s*(?P<cyc>\d+(?:\.\d+)?)\s*\|\s*"
@@ -107,32 +126,44 @@ def _merge_record(records, tier, entry):
 
 
 def _run_quick_main(preset, root):
-    import config
-    import sync_hof
-
-    source = Path(config.__file__).read_text(encoding="utf-8")
-    source, replacements = re.subn(
-        r'^ACTIVE_PRESET\s*=\s*["\'][^"\']+["\']\s*$',
-        f'ACTIVE_PRESET = "{preset}"',
-        source,
-        count=1,
-        flags=re.MULTILINE,
-    )
-    if replacements != 1:
-        raise RuntimeError("Could not select the missing preset in config.py")
-    exec(compile(source, str(config.__file__), "exec"), config.__dict__)
-    config.GENERATIONS = 50
-    config.MIGRATION_INTERVAL = 25
-    config.ISLAND_POP = 64
-    config.TRAIN_SAMPLES = 256
-    config.POLISH_SAMPLES = 512
-    config.VAL_SAMPLES = 1_000_000
-
-    sync_hof.sync_from_github = lambda *args, **kwargs: {}
-    import main
-
-    main.sync_from_github = lambda *args, **kwargs: {}
-    main.run_evolution(seed=2026)
+    runner = f"""
+import config
+from pathlib import Path
+import re
+source = Path(config.__file__).read_text(encoding="utf-8")
+source, replacements = re.subn(
+    r'^ACTIVE_PRESET\\s*=\\s*["\\'][^"\\']+["\\']\\s*$',
+    'ACTIVE_PRESET = "{preset}"',
+    source,
+    count=1,
+    flags=re.MULTILINE,
+)
+if replacements != 1:
+    raise RuntimeError("Could not select preset {preset!r} in config.py")
+exec(compile(source, str(config.__file__), "exec"), config.__dict__)
+config.GENERATIONS = 50
+config.MIGRATION_INTERVAL = 25
+config.ISLAND_POP = 64
+config.TRAIN_SAMPLES = 256
+config.POLISH_SAMPLES = 512
+config.VAL_SAMPLES = 1_000_000
+import sync_hof
+sync_hof.sync_from_github = lambda *args, **kwargs: {{}}
+import main
+main.sync_from_github = lambda *args, **kwargs: {{}}
+main.run_evolution(seed=2026)
+"""
+    with tempfile.TemporaryDirectory(prefix=f"numba-{preset}-") as cache_dir:
+        environment = os.environ.copy()
+        environment["NUMBA_CACHE_DIR"] = cache_dir
+        result = subprocess.run(
+            [sys.executable, "-c", runner],
+            cwd=root,
+            env=environment,
+            check=False,
+        )
+    if result.returncode:
+        raise RuntimeError(f"Quick main.py pass failed for {preset} with exit code {result.returncode}")
     if not (root / f"{preset}_kernels.hpp").is_file():
         raise RuntimeError(f"Quick main.py pass did not create {preset}_kernels.hpp")
 
@@ -146,6 +177,25 @@ def rebuild(root=None, run_missing=True):
     if not isinstance(hall_of_fame, dict):
         raise ValueError(f"{hof_path} must contain a JSON object at the top level")
 
+    pruned_count = 0
+    for preset in QUICK_OPTIMIZE_PRESETS:
+        records = hall_of_fame.get(preset)
+        if not isinstance(records, dict):
+            continue
+        for tier, entry in records.items():
+            if preset in {"fast_exp", "fast_pow", "fast_atan2"}:
+                reason = "requires fresh validation after reciprocal-safety change"
+            else:
+                reason = "replacing quick-pass candidate with a clean v6.3 run"
+            print(f"Resetting {preset}/{tier}: {reason}")
+            pruned_count += 1
+        hall_of_fame[preset] = {}
+    if pruned_count:
+        hof_path.write_text(
+            json.dumps(hall_of_fame, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
     candidates = []
     for directory in (root, hpp_dir):
         if directory.is_dir():
@@ -156,6 +206,9 @@ def rebuild(root=None, run_missing=True):
     for path in candidates:
         preset = path.name.removesuffix("_kernels.hpp")
         if preset not in PRESETS:
+            continue
+        if preset in QUICK_OPTIMIZE_PRESETS:
+            print(f"Skipping pre-pass {preset} header: {path.name}")
             continue
         parsed = parse_header(path)
         if not parsed:
@@ -168,7 +221,10 @@ def rebuild(root=None, run_missing=True):
             _merge_record(records, tier, entry)
             imported_count += 1
 
-    missing = [preset for preset in PRESETS if preset not in header_presets]
+    missing = [
+        preset for preset in PRESETS
+        if preset not in header_presets or preset in QUICK_OPTIMIZE_PRESETS
+    ]
     if missing and run_missing:
         for preset in missing:
             _run_quick_main(preset, root)
@@ -190,6 +246,23 @@ def rebuild(root=None, run_missing=True):
             for tier, entry in parse_header(header):
                 _merge_record(records, tier, entry)
                 imported_count += 1
+
+    for preset, limit in MAX_ERROR_LIMITS.items():
+        records = hall_of_fame.get(preset)
+        if not isinstance(records, dict):
+            continue
+        inaccurate = [
+            tier for tier, entry in records.items()
+            if not isinstance(entry, dict)
+            or not isinstance(entry.get("prog"), list)
+            or not isinstance(entry.get("consts"), list)
+            or _finite_number(entry.get("max")) is None
+            or _finite_number(entry.get("max")) > limit
+        ]
+        for tier in inaccurate:
+            maximum = records[tier].get("max") if isinstance(records[tier], dict) else None
+            print(f"Pruning inaccurate {preset}/{tier}: max error {maximum!r} exceeds {limit:g}")
+            del records[tier]
 
     still_missing = [preset for preset in PRESETS if not hall_of_fame.get(preset)]
     if still_missing:
