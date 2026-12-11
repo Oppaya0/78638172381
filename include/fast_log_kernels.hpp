@@ -5,7 +5,7 @@
 #include <cstring>
 #include <immintrin.h>
 
-// High-Prec (12..22 тактов) | Cycles: 14 | Mean Err: 2.0555509362387845e-05% | Max Err: 0.00029799611367222216%
+// High-Prec (12..22 тактов) | Cycles: 14 | Mean Err: 2.0555509362387808e-05% | Max Err: 0.00029799611367222216%
 inline float fast_log_tier3_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
