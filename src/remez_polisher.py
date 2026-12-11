@@ -4,8 +4,8 @@ import numpy as np
 from numba import njit
 from scipy.optimize import minimize
 from pathlib import Path
-from .config import PRESET_NAME, IS_2D, IS_PAIR, USE_ABS_ERROR, MAX_ERROR_REPORT_LIMIT, X_MIN, X_MAX, Y_MIN, Y_MAX, PROG_LEN, NUM_REGS, USE_LOG_GRID, target_function
-from .isa import OP_NOP
+from .config import PRESET_NAME, IS_2D, IS_PAIR, ALLOW_BIT_OPS, USE_ABS_ERROR, MAX_ERROR_REPORT_LIMIT, X_MIN, X_MAX, Y_MIN, Y_MAX, PROG_LEN, NUM_REGS, USE_LOG_GRID, target_function
+from .isa import OP_NOP, OP_BIT_MAGIC
 from .vm_core import eval_program_single, eval_program_pair, run_million_exam
 from .codegen import generate_cpp_header
 from scripts.sync_hof import _record_score
@@ -68,7 +68,21 @@ def _eval_vec(prog, consts, X, Y):
 
 
 def polish_minimax_irls(prog: np.ndarray, init_consts: np.ndarray, X, Y, Z_true, iters=8):
-    used = sorted({prog[i, p] - NUM_REGS for i in range(PROG_LEN) if prog[i, 0] != OP_NOP for p in (2, 3, 4) if prog[i, p] >= NUM_REGS and (prog[i, p] - NUM_REGS) < 4})
+    used = set()
+    for i in range(PROG_LEN):
+        op = prog[i, 0]
+        if op == OP_NOP:
+            continue
+        for p in (2, 3, 4):
+            const_idx = prog[i, p] - NUM_REGS
+            if not 0 <= const_idx < init_consts.shape[0]:
+                continue
+            if IS_2D and const_idx == 5:
+                continue
+            if ALLOW_BIT_OPS and op == OP_BIT_MAGIC and p == 3:
+                continue
+            used.add(const_idx)
+    used = sorted(used)
     if not used:
         return init_consts
 

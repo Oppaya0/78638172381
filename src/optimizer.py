@@ -115,7 +115,7 @@ def _minimax_loss(prog, consts, X, Y, Z_true) -> float:
 def polish_constants(prog, init_consts, X, Y, Z_true, fast_mode: bool = False):
     best_c = init_consts.copy()
     best_loss = _minimax_loss(prog, best_c, X, Y, Z_true)
-    used, bit_used = set(), set()
+    used, bit_used, bit_mask_used = set(), set(), set()
     binary_ops = (OP_ADD, OP_SUB, OP_MUL, OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_LDEXP, OP_ATAN2)
     bit_ops = (OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_SHR1)
     for i in range(PROG_LEN):
@@ -135,6 +135,8 @@ def polish_constants(prog, init_consts, X, Y, Z_true, fast_mode: bool = False):
                 used.add(const_idx)
                 if op in bit_ops:
                     bit_used.add(const_idx)
+                if op == OP_BIT_MAGIC and operand_pos == 3:
+                    bit_mask_used.add(const_idx)
 
     if ALLOW_BIT_OPS:
         for c_idx in sorted(bit_used):
@@ -155,7 +157,10 @@ def polish_constants(prog, init_consts, X, Y, Z_true, fast_mode: bool = False):
                             break
                 if not imp: step //= 2
 
-    flist = sorted(used - bit_used)
+    float_used = used if not ALLOW_BIT_OPS else used - bit_mask_used
+    if IS_2D:
+        float_used = float_used - {5}
+    flist = sorted(float_used)
     if flist:
         has_cvt = any(prog[i, 0] in (OP_CVT_F2I, OP_CVT_I2F) for i in range(PROG_LEN))
         has_rcp = any(prog[i, 0] == OP_RCP for i in range(PROG_LEN))
