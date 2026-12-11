@@ -15,7 +15,7 @@ HOF_FILE = PROJECT_ROOT / "hall_of_fame.json"
 def _build_dense_grid(n_pts=32768):
     rng = np.random.default_rng(2026)
     if IS_2D:
-        if PRESET_NAME == "fast_pow":
+        if PRESET_NAME in ("fast_pow", "fast_quat_slerp_approx"):
             x = rng.uniform(X_MIN, X_MAX, n_pts).astype(np.float32)
             y = rng.uniform(Y_MIN, Y_MAX, n_pts).astype(np.float32)
         else:

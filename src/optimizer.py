@@ -1,7 +1,10 @@
 import numpy as np
 from numba import njit
 from scipy.optimize import minimize, differential_evolution
-from .config import PROG_LEN, NUM_REGS, ALLOW_BIT_OPS, USE_ABS_ERROR, IS_PAIR, MAX_ERROR_LIMIT
+from .config import (
+    PROG_LEN, NUM_REGS, ALLOW_BIT_OPS, USE_ABS_ERROR, IS_2D, IS_PAIR,
+    MAX_ERROR_LIMIT,
+)
 from .isa import (
     OP_COSTS, OP_NOP, OP_ADD, OP_SUB, OP_MUL, OP_FMA, OP_RCP,
     OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_SHR1,

@@ -489,7 +489,7 @@ def mutate_genome(prog: np.ndarray, consts: np.ndarray, mut_rate: float, start_i
             if prog[i, 0] != OP_NOP:
                 last_idx = i
                 break
-        if start_idx <= last_idx <= PROG_LEN - 4:
+        if start_idx <= last_idx <= PROG_LEN - 5:
             ca, cb = 6 + np.random.randint(0, 4), 6 + np.random.randint(0, 4)
             rm = np.random.random()
             if rm < 0.45:

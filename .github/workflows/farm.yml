@@ -34,7 +34,7 @@ jobs:
         run: python scripts/farm.py --minutes 45
       - name: Regenerate and publish improved records
         run: |
-          if git diff --quiet -- hall_of_fame.json best_meta_genome.json; then
+          if git diff --quiet -- hall_of_fame.json best_meta_genome.json farm_state.json && [ -z "$(git status --porcelain -- farm_state.json)" ]; then
             echo "No records improved; skipping generated outputs and push."
             exit 0
           fi
@@ -44,6 +44,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- hall_of_fame.json best_meta_genome.json README.md BENCHMARKS.md assets/zen4_avx512_benchmark.png
+          if [ -f farm_state.json ]; then
+            git add -- farm_state.json
+          fi
           git add -A -- include/
           if git diff --cached --quiet; then
             echo "Record files changed but generated outputs are identical; no commit is needed."

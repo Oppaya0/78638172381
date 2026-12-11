@@ -11,7 +11,7 @@ from src.config import (
     X_MIN, X_MAX, Y_MIN, Y_MAX, IS_2D, IS_PAIR, USE_ABS_ERROR, USE_LOG_GRID,
     NUM_OPS, PRESET_NAME, MAX_ERROR_REPORT_LIMIT, target_function
 )
-from src.isa import OP_NOP
+from src.isa import OP_NOP, OP_ADD, OP_SUB, OP_MUL, OP_FMA, OP_RCP, OP_BIT_MAGIC
 from src.vm_core import evaluate_individual, evolve_islands_step, run_million_exam, seed_2d_skeleton, seed_preset_skeleton
 from src.optimizer import eliminate_dead_code, polish_constants
 from src.codegen import generate_cpp_header
@@ -22,6 +22,61 @@ from scripts.generate_report import generate_report
 PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
 INCLUDE_DIR = os.path.join(PROJECT_ROOT, "include")
 HOF_PATH = os.path.join(PROJECT_ROOT, "hall_of_fame.json")
+
+NEW_PRESETS = (
+    "fast_inv_sqrt_rsqrt",
+    "fast_exp_decay",
+    "fast_smoothstep_hermite",
+    "fast_quat_slerp_approx",
+    "fast_gravity_falloff",
+)
+
+
+def _seed_new_preset(prog, consts):
+    prog[:] = 0
+    prog[:, 0] = OP_NOP
+    consts[:] = np.float32(0.0)
+
+    def emit(index, opcode, dst, src1, src2=0, src3=0):
+        prog[index] = np.array(
+            [opcode, dst, src1, src2, src3], dtype=np.int32
+        )
+
+    if PRESET_NAME in ("fast_inv_sqrt_rsqrt", "fast_gravity_falloff"):
+        consts[0] = np.asarray([0x5F3759DF], dtype=np.uint32).view(np.float32)[0]
+        consts[1] = np.float32(-0.5)
+        consts[2] = np.float32(1.5)
+        if PRESET_NAME == "fast_inv_sqrt_rsqrt":
+            emit(0, OP_BIT_MAGIC, 0, 4, NUM_REGS)
+        else:
+            consts[3] = np.float32(0.01)
+            emit(0, OP_ADD, 1, 4, NUM_REGS + 3)
+            emit(1, OP_BIT_MAGIC, 0, 1, NUM_REGS)
+            emit(2, OP_MUL, 2, 0, 0)
+            emit(3, OP_MUL, 2, 1, 2)
+            emit(4, OP_FMA, 2, 2, NUM_REGS + 1, NUM_REGS + 2)
+            emit(5, OP_MUL, 0, 0, 2)
+            emit(6, OP_MUL, 1, 0, 0)
+            emit(7, OP_MUL, 0, 1, 0)
+            return
+        emit(1, OP_MUL, 1, 0, 0)
+        emit(2, OP_MUL, 1, 4, 1)
+        emit(3, OP_FMA, 2, 1, NUM_REGS + 1, NUM_REGS + 2)
+        emit(4, OP_MUL, 0, 0, 2)
+    elif PRESET_NAME == "fast_exp_decay":
+        consts[0] = np.float32(1.0)
+        emit(0, OP_ADD, 0, 4, NUM_REGS)
+        emit(1, OP_RCP, 0, 0)
+    elif PRESET_NAME == "fast_smoothstep_hermite":
+        consts[0] = np.float32(-2.0)
+        consts[1] = np.float32(3.0)
+        emit(0, OP_MUL, 0, 4, 4)
+        emit(1, OP_FMA, 1, 4, NUM_REGS, NUM_REGS + 1)
+        emit(2, OP_MUL, 0, 0, 1)
+    elif PRESET_NAME == "fast_quat_slerp_approx":
+        consts[0] = np.float32(1.0)
+        emit(0, OP_SUB, 0, NUM_REGS, 5)
+
 
 def _target_values(x, y):
     values = target_function(x, y)
@@ -35,9 +90,15 @@ def _init_population(rng, progs, consts, fitness, X_train, Y_train, Z_train, ske
     n_isl = progs.shape[0]
     for isl in range(n_isl):
         for p in range(ISLAND_POP):
-            seedable = IS_2D or PRESET_NAME in ("fast_exp", "fast_log", "fast_cbrt", "fast_sin_cos")
+            seedable = (
+                IS_2D
+                or PRESET_NAME in ("fast_exp", "fast_log", "fast_cbrt", "fast_sin_cos")
+                or PRESET_NAME in NEW_PRESETS
+            )
             if seedable and p < int(ISLAND_POP * skel_prob):
-                if PRESET_NAME == "fast_atan2":
+                if PRESET_NAME in NEW_PRESETS:
+                    _seed_new_preset(progs[isl, p], consts[isl, p])
+                elif PRESET_NAME == "fast_atan2":
                     seed_preset_skeleton(progs[isl, p], consts[isl, p], 5)
                 elif PRESET_NAME == "fast_hypot":
                     seed_2d_skeleton(progs[isl, p], consts[isl, p], 2 + (p % 2))
@@ -87,7 +148,7 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
     if IS_2D:
         n_tr = TRAIN_SAMPLES * 4
         n_edge = max(64, int(n_tr * edge_ratio))
-        if PRESET_NAME == "fast_pow":
+        if PRESET_NAME in ("fast_pow", "fast_quat_slerp_approx"):
             X_train = rng.uniform(X_MIN, X_MAX, n_tr).astype(np.float32)
             Y_train = rng.uniform(Y_MIN, Y_MAX, n_tr).astype(np.float32)
         else:
@@ -99,7 +160,7 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
             X_train, Y_train = X_train[perm], Y_train[perm]
         n_pol = POLISH_SAMPLES * 2
         n_pedge = max(128, int(n_pol * edge_ratio * 0.8))
-        if PRESET_NAME == "fast_pow":
+        if PRESET_NAME in ("fast_pow", "fast_quat_slerp_approx"):
             X_polish = rng.uniform(X_MIN, X_MAX, n_pol).astype(np.float32)
             Y_polish = rng.uniform(Y_MIN, Y_MAX, n_pol).astype(np.float32)
         else:
@@ -140,10 +201,13 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
         "fast_pow": 4,
         "fast_atan2": 5,
     }
-    if PRESET_NAME in seed_modes:
+    if PRESET_NAME in NEW_PRESETS or PRESET_NAME in seed_modes:
         seed_prog = np.zeros((PROG_LEN, 5), dtype=np.int32)
         seed_consts = np.zeros(NUM_CONSTS, dtype=np.float32)
-        seed_preset_skeleton(seed_prog, seed_consts, seed_modes[PRESET_NAME])
+        if PRESET_NAME in NEW_PRESETS:
+            _seed_new_preset(seed_prog, seed_consts)
+        else:
+            seed_preset_skeleton(seed_prog, seed_consts, seed_modes[PRESET_NAME])
         seed_prog, seed_cycles = eliminate_dead_code(seed_prog)
         for bucket in buckets.values():
             if bucket["min"] <= seed_cycles <= bucket["max"]:
@@ -207,7 +271,10 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
 
     for idx_b, (name, b) in enumerate(buckets.items()):
         if b["prog"] is None: continue
-        pc, _ = polish_constants(b["prog"], b["consts"], X_polish, Y_polish, Z_polish)
+        pc, _ = polish_constants(
+            b["prog"], b["consts"], X_polish, Y_polish, Z_polish,
+            fast_mode=os.environ.get("GP_SMOKE") == "1",
+        )
         me, mxe = run_million_exam(b["prog"], pc, X_val, Y_val, Z_val)
         if mxe > MAX_ERROR_REPORT_LIMIT:
             print(
