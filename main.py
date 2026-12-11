@@ -15,6 +15,7 @@ from vm_core import evaluate_individual, evolve_islands_step, run_million_exam, 
 from optimizer import eliminate_dead_code, polish_constants
 from codegen import generate_cpp_header
 from sync_hof import sync_from_github, write_preset_header
+from generate_report import generate_benchmarks_md
 
 def _init_population(rng, progs, consts, fitness, X_train, Y_train, Z_train, skel_prob):
     tot_in = NUM_REGS + NUM_CONSTS
@@ -185,6 +186,7 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
         if write_preset_header(PRESET_NAME, preset_hof, os.path.dirname(os.path.abspath(hof_file))):
             out_fn = os.path.join(os.path.dirname(hof_file), out_fn)
             print(f"{'='*70}\n[*] Сохранено в {out_fn} за {time.perf_counter() - t0:.2f} сек.")
+    generate_benchmarks_md(hof_path="hall_of_fame.json")
     return results
 
 if __name__ == "__main__":

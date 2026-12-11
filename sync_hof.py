@@ -8,6 +8,8 @@ import tempfile
 import urllib.error
 import urllib.request
 
+from generate_report import generate_benchmarks_md
+
 
 DEFAULT_REPO_URL = "https://raw.githubusercontent.com/Oppaya0/78638172381/main/hall_of_fame.json"
 HEADER_PREAMBLE = (
@@ -205,4 +207,5 @@ def sync_from_github(
                 merged[preset],
                 os.path.join(output_dir, "hpp"),
             )
+    generate_benchmarks_md(hof_path=hof_path)
     return merged
