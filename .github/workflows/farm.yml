@@ -3,10 +3,11 @@ name: Continuous kernel farm
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 * * * *'
+    - cron: '17 * * * *'
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: hof-farm-loop
@@ -42,7 +43,7 @@ jobs:
           git pull --rebase --autostash origin main
           python -c "from scripts.sync_hof import regenerate_outputs; regenerate_outputs()"
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
           git add -- hall_of_fame.json best_meta_genome.json README.md BENCHMARKS.md assets/zen4_avx512_benchmark.png
           if [ -f farm_state.json ]; then
             git add -- farm_state.json
@@ -54,3 +55,9 @@ jobs:
             git commit -m "Improve Hall of Fame kernel records"
             git push origin HEAD:main
           fi
+      - name: Trigger next continuous farm run
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run farm.yml --ref main || true
