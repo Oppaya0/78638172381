@@ -1,5 +1,6 @@
 import os
 import numpy as np
+from scipy.special import erf, j0
 from .isa import TOTAL_OPS
 
 ACTIVE_PRESET = "fast_smoothstep_hermite"
@@ -136,12 +137,28 @@ elif ACTIVE_PRESET == "fast_gravity_falloff":
     X_MIN, X_MAX = 0.0, 100.0
     def target_function(x, y): return 1.0 / np.power(x + 0.01, 1.5)
 
+elif ACTIVE_PRESET == "fast_gaussian":
+    PRESET_NAME = "fast_gaussian"
+    X_MIN, X_MAX = -4.0, 4.0
+    def target_function(x, y): return np.exp(-x * x)
+
+elif ACTIVE_PRESET == "fast_erf":
+    PRESET_NAME = "fast_erf"
+    X_MIN, X_MAX = -4.0, 4.0
+    def target_function(x, y): return erf(x)
+
+elif ACTIVE_PRESET == "fast_bessel_j0":
+    PRESET_NAME = "fast_bessel_j0"
+    X_MIN, X_MAX = 0.0, 15.0
+    def target_function(x, y): return j0(x)
+
 PROG_LEN = 26 if ACTIVE_PRESET == "fast_pow" else (13 if ACTIVE_PRESET == "fast_exp" else (18 if IS_2D else 12))
 NUM_OPS = TOTAL_OPS if ALLOW_BIT_OPS else 11
 USE_ABS_ERROR = IS_PAIR or (IS_2D and PRESET_NAME in ("fast_atan2", "fast_hypot", "fast_pow")) or (
     PRESET_NAME in ("fast_silu", "fast_gelu", "fast_sigmoid", "fast_exp_decay",
                     "fast_smoothstep_hermite",
-                    "fast_quat_slerp_approx")
+                    "fast_quat_slerp_approx",
+                    "fast_gaussian", "fast_erf", "fast_bessel_j0")
 )
 if PRESET_NAME == "fast_inv_sqrt_rsqrt":
     MAX_ERROR_LIMIT = 0.01

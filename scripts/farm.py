@@ -39,6 +39,9 @@ PRESETS = [
     "fast_smoothstep_hermite",
     "fast_quat_slerp_approx",
     "fast_gravity_falloff",
+    "fast_gaussian",
+    "fast_erf",
+    "fast_bessel_j0",
 ]
 
 NEW_PRESETS = [
@@ -47,6 +50,9 @@ NEW_PRESETS = [
     "fast_smoothstep_hermite",
     "fast_quat_slerp_approx",
     "fast_gravity_falloff",
+    "fast_gaussian",
+    "fast_erf",
+    "fast_bessel_j0",
 ]
 
 
@@ -135,8 +141,6 @@ def _write_farm_state(state):
     with FARM_STATE_PATH.open("w", encoding="utf-8") as file:
         json.dump(state, file, indent=2)
         file.write("\n")
-
-
 def main():
     parser = argparse.ArgumentParser(description="Run the continuous kernel farm.")
     parser.add_argument(
@@ -149,7 +153,7 @@ def main():
         "--presets",
         default=None,
         help=(
-            "comma-separated preset names, or 'new' for the five new targets "
+            "comma-separated preset names, or 'new' for the new targets "
             "(default: all presets)"
         ),
     )
