@@ -3,7 +3,7 @@ import numpy as np
 from scipy.special import erf, j0
 from .isa import TOTAL_OPS
 
-ACTIVE_PRESET = "fast_smoothstep_hermite"
+ACTIVE_PRESET = "fast_bessel_j0"
 
 NUM_ISLANDS = 12
 ISLAND_POP = 300

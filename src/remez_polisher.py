@@ -151,7 +151,7 @@ def run_remez_pass():
     values = target_function(X_val, Y_val)
     Z_val = np.stack((values[0].astype(np.float32), values[1].astype(np.float32))) if IS_PAIR else values.astype(np.float32)
 
-    unit = "abs" if IS_ABS_ERROR else "%"
+    unit = "abs" if USE_ABS_ERROR else "%"
     updated = False
     for idx_t, (t_name, t_data) in enumerate(preset_hof.items(), 1):
         if "prog" not in t_data or "consts" not in t_data:
