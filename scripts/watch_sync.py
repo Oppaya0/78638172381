@@ -14,6 +14,9 @@ from scripts.sync_hof import sync_from_github
 
 HOF_PATH = PROJECT_DIR / "hall_of_fame.json"
 INCLUDE_DIR = PROJECT_DIR / "include"
+SUBPROCESS_CREATION_FLAGS = (
+    subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+)
 
 
 def _read_local_records(path):
@@ -136,7 +139,10 @@ class TrayApplication:
 
     def open_hpp_folder(self, icon, item):
         try:
-            subprocess.Popen(["explorer.exe", str(INCLUDE_DIR)])
+            subprocess.Popen(
+                ["explorer.exe", str(INCLUDE_DIR)],
+                creationflags=SUBPROCESS_CREATION_FLAGS,
+            )
         except OSError as exc:
             self._set_tooltip(f"Could not open include: {exc}")
             self.icon.notify(str(exc), "Could not open include folder")
@@ -206,8 +212,8 @@ def main():
     parser.add_argument(
         "--interval",
         type=float,
-        default=300,
-        help="polling interval in seconds (default: 300)",
+        default=3600,
+        help="polling interval in seconds (default: 3600)",
     )
     parser.add_argument(
         "--once",

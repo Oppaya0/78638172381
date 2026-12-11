@@ -15,7 +15,7 @@ from src.isa import OP_NOP
 from src.vm_core import evaluate_individual, evolve_islands_step, run_million_exam, seed_2d_skeleton, seed_preset_skeleton
 from src.optimizer import eliminate_dead_code, polish_constants
 from src.codegen import generate_cpp_header
-from scripts.sync_hof import sync_from_github, write_preset_header
+from scripts.sync_hof import _record_score, sync_from_github, write_preset_header
 from scripts.generate_report import generate_report
 
 
@@ -66,7 +66,11 @@ def _init_population(rng, progs, consts, fitness, X_train, Y_train, Z_train, ske
             fitness[isl, p] = evaluate_individual(progs[isl, p], consts[isl, p], X_train, Y_train, Z_train)
 
 def run_evolution(meta_params=None, save_hpp=True, seed=42):
-    sync_from_github(hof_path=HOF_PATH)
+    sync_from_github(
+        hof_path=HOF_PATH,
+        regenerate=False,
+        prune_invalid=False,
+    )
     mp = meta_params or {}
     mut_lo = mp.get("mut_lo", 0.05)
     mut_hi = mp.get("mut_hi", 0.35)
@@ -222,6 +226,10 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
             "consts": pc.tolist(),
             "cpp": cpp,
         }
+        if _record_score(PRESET_NAME, results[name]) is None:
+            del results[name]
+            print(f"[!] Пропуск {name}: результат не прошёл конечные значения или accuracy gate.")
+            continue
         print(f"{'='*70}\nКАТЕГОРИЯ: {name} | Тактов: {b['cyc']:.1f} | Mean: {me:.5f} {unit} | Max: {mxe:.5f} {unit}\n{'-'*70}\n{cpp}")
 
     if save_hpp:
@@ -231,19 +239,22 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
             with open(hof_file, "r", encoding="utf-8") as f:
                 hof = json.load(f)
         preset_hof = hof.setdefault(PRESET_NAME, {})
+        improved_records = 0
         for name, data in results.items():
             old = preset_hof.get(name)
-            old_score = 0.75 * old["mean"] + 0.25 * old["max"] if old else 1e12
-            new_score = 0.75 * data["mean"] + 0.25 * data["max"]
-            if new_score < old_score:
+            old_score = _record_score(PRESET_NAME, old)
+            new_score = _record_score(PRESET_NAME, data)
+            if new_score is not None and (old_score is None or new_score < old_score):
                 preset_hof[name] = data
-        with open(hof_file, "w", encoding="utf-8") as f:
-            json.dump(hof, f, indent=2, ensure_ascii=False)
+                improved_records += 1
 
-        if write_preset_header(PRESET_NAME, preset_hof, INCLUDE_DIR):
-            out_fn = os.path.join(INCLUDE_DIR, out_fn)
-            print(f"{'='*70}\n[*] Сохранено в {out_fn} за {time.perf_counter() - t0:.2f} сек.")
-    generate_report(hof_path=HOF_PATH)
+        if improved_records:
+            with open(hof_file, "w", encoding="utf-8") as f:
+                json.dump(hof, f, indent=2, ensure_ascii=False)
+            if write_preset_header(PRESET_NAME, preset_hof, INCLUDE_DIR):
+                out_fn = os.path.join(INCLUDE_DIR, out_fn)
+                print(f"{'='*70}\n[*] Сохранено в {out_fn} за {time.perf_counter() - t0:.2f} сек.")
+            generate_report(hof_path=HOF_PATH)
     return results
 
 if __name__ == "__main__":

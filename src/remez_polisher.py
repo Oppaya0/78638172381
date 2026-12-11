@@ -7,6 +7,7 @@ from .config import PRESET_NAME, IS_2D, IS_PAIR, USE_ABS_ERROR, MAX_ERROR_REPORT
 from .isa import OP_NOP
 from .vm_core import eval_program_single, eval_program_pair, run_million_exam
 from .codegen import generate_cpp_header
+from scripts.sync_hof import _record_score
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 HOF_FILE = PROJECT_ROOT / "hall_of_fame.json"
@@ -122,10 +123,18 @@ def run_remez_pass():
         consts = np.array(t_data["consts"], dtype=np.float32)
         new_c = polish_minimax_irls(prog, consts, X_d, Y_d, Z_d)
         me, mxe = run_million_exam(prog, new_c, X_val, Y_val, Z_val)
-        if mxe > MAX_ERROR_REPORT_LIMIT:
+        candidate = dict(t_data, mean=me, max=mxe)
+        if (
+            not np.isfinite(me)
+            or not np.isfinite(mxe)
+            or mxe > MAX_ERROR_REPORT_LIMIT
+            or _record_score(PRESET_NAME, candidate) is None
+        ):
             print(f"    [-] {t_name}: max error {mxe:.6g} exceeds the v6.3 gate.")
             continue
-        if mxe < t_data["max"] or me < t_data["mean"]:
+        old_score = _record_score(PRESET_NAME, t_data)
+        new_score = _record_score(PRESET_NAME, candidate)
+        if old_score is None or new_score < old_score:
             print(f"    [+] {t_name} УЛУЧШЕН: Mean {t_data['mean']:.5f} -> {me:.5f} {unit} | Max {t_data['max']:.5f} -> {mxe:.5f} {unit}")
             t_data["consts"] = new_c.tolist()
             t_data["mean"] = float(me)

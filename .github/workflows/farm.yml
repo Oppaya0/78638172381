@@ -3,19 +3,19 @@ name: Continuous kernel farm
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 */6 * * *'
+    - cron: '0 * * * *'
 
 permissions:
   contents: write
 
 concurrency:
-  group: continuous-kernel-farm
+  group: hof-farm-loop
   cancel-in-progress: false
 
 jobs:
   farm:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 55
     steps:
       - name: Check out main
         uses: actions/checkout@v4
@@ -29,18 +29,25 @@ jobs:
       - name: Install dependencies
         run: python -m pip install numpy numba scipy pillow
       - name: Farm and polish kernels
-        run: python scripts/farm.py
-      - name: Merge latest Hall of Fame
-        run: python -c "from scripts.sync_hof import sync_from_github; sync_from_github()"
-      - name: Commit and push Hall of Fame and kernels
+        env:
+          FARM_MINUTES: 45
+        run: python scripts/farm.py --minutes 45
+      - name: Regenerate and publish improved records
         run: |
+          if git diff --quiet -- hall_of_fame.json best_meta_genome.json; then
+            echo "No records improved; skipping generated outputs and push."
+            exit 0
+          fi
+          python -c "from scripts.sync_hof import regenerate_outputs; regenerate_outputs()"
+          git pull --rebase --autostash origin main
+          python -c "from scripts.sync_hof import regenerate_outputs; regenerate_outputs()"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- hall_of_fame.json README.md BENCHMARKS.md assets/zen4_avx512_benchmark.png
-          git add -- include/*_kernels.hpp
+          git add -- hall_of_fame.json best_meta_genome.json README.md BENCHMARKS.md assets/zen4_avx512_benchmark.png
+          git add -A -- include/
           if git diff --cached --quiet; then
-            echo "No Hall-of-Fame or kernel changes to commit."
+            echo "Record files changed but generated outputs are identical; no commit is needed."
           else
-            git commit -m "Update Hall of Fame kernels"
+            git commit -m "Improve Hall of Fame kernel records"
             git push origin HEAD:main
           fi

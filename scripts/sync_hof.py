@@ -15,6 +15,9 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from src.codegen import sanitize_cpp_header
 from scripts.generate_report import generate_report
 
+SUBPROCESS_CREATION_FLAGS = (
+    subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+)
 
 DEFAULT_REPO_URL = "https://raw.githubusercontent.com/Oppaya0/78638172381/main/hall_of_fame.json"
 PERCENT_PRESETS = {
@@ -46,6 +49,7 @@ def _run_git(args, cwd, timeout=5):
             text=True,
             timeout=timeout,
             check=False,
+            creationflags=SUBPROCESS_CREATION_FLAGS,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
         print(f"[sync] Git command unavailable or timed out: {exc}")
@@ -134,11 +138,24 @@ def _score(entry):
     try:
         mean = float(entry["mean"])
         maximum = float(entry["max"])
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, OverflowError):
         return None
     if not math.isfinite(mean) or not math.isfinite(maximum) or mean < 0 or maximum < 0:
         return None
     return 0.75 * mean + 0.25 * maximum
+
+
+def _record_score(preset, entry):
+    score = _score(entry)
+    if score is None or not _within_error_gate(preset, entry):
+        return None
+    try:
+        cycles = float(entry["cyc"])
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(cycles) or cycles < 0:
+        return None
+    return score
 
 
 def _within_error_gate(preset, entry):
@@ -149,7 +166,7 @@ def _within_error_gate(preset, entry):
         return False
     try:
         maximum = float(entry["max"])
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, OverflowError):
         return False
     limit = 5.0 if unit == "%" else 0.5
     return math.isfinite(maximum) and 0 <= maximum <= limit
@@ -256,6 +273,8 @@ def write_preset_header(preset, tiers, output_dir=None):
 def sync_from_github(
     repo_url=DEFAULT_REPO_URL,
     hof_path=None,
+    regenerate=True,
+    prune_invalid=True,
 ):
     hof_path = hof_path or str(PROJECT_ROOT / "hall_of_fame.json")
     _pull_if_clean(hof_path)
@@ -264,19 +283,20 @@ def sync_from_github(
     merged = copy.deepcopy(local)
     updated_presets = set()
 
-    for preset, tiers in merged.items():
-        if not isinstance(tiers, dict):
-            continue
-        legacy_numbers = LEGACY_TIER_NUMBERS.get(preset, set())
-        for tier, entry in list(tiers.items()):
-            if (
-                _legacy_tier_number(tier) in legacy_numbers
-                or not isinstance(entry, dict)
-                or not _within_error_gate(preset, entry)
-            ):
-                print(f"[sync] Removing stale or over-limit local record: {preset}/{tier}")
-                del tiers[tier]
-                updated_presets.add(preset)
+    if prune_invalid:
+        for preset, tiers in merged.items():
+            if not isinstance(tiers, dict):
+                continue
+            legacy_numbers = LEGACY_TIER_NUMBERS.get(preset, set())
+            for tier, entry in list(tiers.items()):
+                if (
+                    _legacy_tier_number(tier) in legacy_numbers
+                    or not isinstance(entry, dict)
+                    or not _within_error_gate(preset, entry)
+                ):
+                    print(f"[sync] Removing stale or over-limit local record: {preset}/{tier}")
+                    del tiers[tier]
+                    updated_presets.add(preset)
 
     for preset, remote_tiers in remote.items():
         if not isinstance(remote_tiers, dict):
@@ -297,7 +317,7 @@ def sync_from_github(
             if not _within_error_gate(preset, remote_entry):
                 print(f"[sync] Skipping {preset}/{tier}: maximum error exceeds the v6.3 gate.")
                 continue
-            remote_score = _score(remote_entry)
+            remote_score = _record_score(preset, remote_entry)
             if (
                 remote_score is None
                 or not isinstance(remote_entry.get("cpp"), str)
@@ -305,15 +325,37 @@ def sync_from_github(
             ):
                 print(f"[sync] Skipping invalid tier entry: {preset}/{tier}")
                 continue
-            local_score = _score(local_tiers.get(tier))
+            local_score = _record_score(preset, local_tiers.get(tier))
             if local_score is None or remote_score < local_score:
                 local_tiers[tier] = remote_entry
                 updated_presets.add(preset)
 
     if updated_presets:
         _atomic_write(hof_path, json.dumps(merged, indent=2, ensure_ascii=False))
-        output_dir = os.path.join(os.path.dirname(os.path.abspath(hof_path)), "include")
-        for preset in sorted(updated_presets):
-            write_preset_header(preset, merged[preset], output_dir)
-    generate_report(hof_path=hof_path)
+        if regenerate:
+            output_dir = os.path.join(os.path.dirname(os.path.abspath(hof_path)), "include")
+            for preset in sorted(updated_presets):
+                write_preset_header(preset, merged[preset], output_dir)
+    if regenerate:
+        generate_report(hof_path=hof_path)
     return merged
+
+
+def regenerate_outputs(hof_path=None):
+    hof_path = hof_path or str(PROJECT_ROOT / "hall_of_fame.json")
+    hall_of_fame = _read_local(hof_path)
+    output_dir = os.path.join(os.path.dirname(os.path.abspath(hof_path)), "include")
+    presets = set(hall_of_fame)
+    if os.path.isdir(output_dir):
+        presets.update(
+            os.path.basename(path).removesuffix("_kernels.hpp")
+            for path in (
+                os.path.join(output_dir, name)
+                for name in os.listdir(output_dir)
+                if name.endswith("_kernels.hpp")
+            )
+        )
+    for preset in sorted(presets):
+        tiers = hall_of_fame.get(preset)
+        write_preset_header(preset, tiers if isinstance(tiers, dict) else {}, output_dir)
+    generate_report(hof_path=hof_path)

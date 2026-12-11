@@ -5,7 +5,7 @@
 Benchmark results are generated from the local Hall of Fame.
 
 <!-- BENCHMARKS_START -->
-## Benchmark results — generated 2026-12-11T03:37:35Z
+## Benchmark results — generated 2026-12-11T03:43:46Z
 
 **Target:** AMD Ryzen 5 7600X / Zen 4 Native AVX-512. Cycles are the optimizer's instruction-cost estimates, not measured hardware cycle counters.
 
@@ -22,8 +22,8 @@ Benchmark results are generated from the local Hall of Fame.
 | fast_hypot | Balanced | 10.5 | 0.02858725224225223 abs | 0.08063507080078125 abs | 0.04159920688188448 |
 | fast_pow | High-Prec | 27.5 | 0.0011348675158554687 abs | 0.12579345703125 abs | 0.032299514894704104 |
 | fast_sin_cos | Balanced | 8.0 | 2.791376368145393e-08 abs | 1.1920928955078125e-07 abs | 5.073764514878576e-08 |
-| fast_cbrt | High-Prec | 14.0 | 2.1918280552238202e-05% | 8.51592259896874e-05% | 3.77285169116005e-05 |
-| fast_log | High-Prec | 14.0 | 9.462751969949863e-05% | 0.0022043811091369426% | 0.0006220659170588596 |
+| fast_cbrt | High-Prec | 14.0 | 8.613028000087399e-06% | 3.550406781939696e-05% | 1.533578795491479e-05 |
+| fast_log | High-Prec | 14.0 | 3.280227593166291e-05% | 0.0016041270981982446% | 0.0004256334814983083 |
 
 Composite score = `0.75 × mean error + 0.25 × max error`; lower is better. Errors retain the unit reported by the benchmark.
 

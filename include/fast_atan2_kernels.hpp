@@ -5,6 +5,116 @@
 #include <cstring>
 #include <immintrin.h>
 
+// Balanced (6..12 тактов) | Cycles: 11 | Mean: 0.02612532804442011 abs | Max: 0.059061527252197266 abs
+inline float fast_atan2_tier2_scalar(float x, float y) noexcept {
+    float r0 = x;
+    float r1 = 0.0f;
+    float r2 = 0.0f;
+    float r3 = 0.0f;
+    const float c0 = 1.63531625f; // 0x3fd1520b
+    const float c1 = -3.91193414f; // 0xc07a5d21
+    const float c2 = -10.1007595f; // 0xc1219cb6
+    const float c3 = -0.401645511f; // 0xbecda47b
+    const float c4 = -0.0f; // 0x80000000
+    int32_t ia, ib, ir;
+    r1 = std::fabs(x);
+    r2 = std::fabs(y);
+    r1 = std::fmax(r1, r2);
+    r1 = r1 + r2;
+    r1 = 1.0f / r1;
+    r3 = c3 * r1;
+    r1 = r0 * r3;
+    r0 = r1 * c2 + c1;
+    std::memcpy(&ia, &y, 4); std::memcpy(&ib, &c4, 4); ir = ia & ib; std::memcpy(&r2, &ir, 4);
+    std::memcpy(&ia, &r0, 4); std::memcpy(&ib, &r2, 4); ir = ia ^ ib; std::memcpy(&r0, &ir, 4);
+    r0 = r0 * c3 + c4;
+#ifdef FASTMATH_SAFE_CLAMP
+    // Clamp exponent-all-ones return values to signed max finite.
+    {
+        std::uint32_t _result_bits; std::memcpy(&_result_bits, &r0, sizeof(r0));
+        std::uint32_t _bits = _result_bits;
+        if ((_bits & 0x7f800000u) == 0x7f800000u)
+            _bits = (_bits & 0x80000000u) | 0x7f7fffffu;
+        std::memcpy(&r0, &_bits, sizeof(_bits));
+    }
+#endif
+    return r0;
+}
+
+#if defined(__AVX2__)
+inline __m256 fast_atan2_tier2_avx2(__m256 x, __m256 y) noexcept {
+    __m256 r0 = x;
+    __m256 r1 = _mm256_setzero_ps();
+    __m256 r2 = _mm256_setzero_ps();
+    __m256 r3 = _mm256_setzero_ps();
+    const __m256 c0 = _mm256_set1_ps(1.63531625f);
+    const __m256 c1 = _mm256_set1_ps(-3.91193414f);
+    const __m256 c2 = _mm256_set1_ps(-10.1007595f);
+    const __m256 c3 = _mm256_set1_ps(-0.401645511f);
+    const __m256 c4 = _mm256_set1_ps(-0.0f);
+    const __m256 two = _mm256_set1_ps(2.0f);
+    r1 = _mm256_andnot_ps(_mm256_set1_ps(-0.0f), x);
+    r2 = _mm256_andnot_ps(_mm256_set1_ps(-0.0f), y);
+    r1 = _mm256_max_ps(r1, r2);
+    r1 = _mm256_add_ps(r1, r2);
+    { auto _e = _mm256_rcp_ps(r1); r1 = _mm256_mul_ps(_e, _mm256_fnmadd_ps(r1, _e, two)); }
+    r3 = _mm256_mul_ps(c3, r1);
+    r1 = _mm256_mul_ps(r0, r3);
+    r0 = _mm256_fmadd_ps(r1, c2, c1);
+    r2 = _mm256_and_ps(y, c4);
+    r0 = _mm256_xor_ps(r0, r2);
+    r0 = _mm256_fmadd_ps(r0, c3, c4);
+#ifdef FASTMATH_SAFE_CLAMP
+    // Clamp exponent-all-ones return values to signed max finite.
+    {
+        auto _bits = _mm256_castps_si256(r0);
+        auto _bad = _mm256_cmpeq_epi32(   _mm256_and_si256(_bits, _mm256_set1_epi32(0x7f800000)),    _mm256_set1_epi32(0x7f800000));
+        auto _finite = _mm256_or_si256(   _mm256_and_si256(_bits, _mm256_set1_epi32(-2147483647 - 1)),    _mm256_set1_epi32(0x7f7fffff));
+        _bits = _mm256_blendv_epi8(_bits, _finite, _bad);
+        r0 = _mm256_castsi256_ps(_bits);
+    }
+#endif
+    return r0;
+}
+#endif
+
+#if defined(__AVX512F__)
+inline __m512 fast_atan2_tier2_avx512(__m512 x, __m512 y) noexcept {
+    __m512 r0 = x;
+    __m512 r1 = _mm512_setzero_ps();
+    __m512 r2 = _mm512_setzero_ps();
+    __m512 r3 = _mm512_setzero_ps();
+    const __m512 c0 = _mm512_set1_ps(1.63531625f);
+    const __m512 c1 = _mm512_set1_ps(-3.91193414f);
+    const __m512 c2 = _mm512_set1_ps(-10.1007595f);
+    const __m512 c3 = _mm512_set1_ps(-0.401645511f);
+    const __m512 c4 = _mm512_set1_ps(-0.0f);
+    const __m512 two = _mm512_set1_ps(2.0f);
+    r1 = _mm512_abs_ps(x);
+    r2 = _mm512_abs_ps(y);
+    r1 = _mm512_max_ps(r1, r2);
+    r1 = _mm512_add_ps(r1, r2);
+    { auto _e = _mm512_rcp14_ps(r1); r1 = _mm512_mul_ps(_e, _mm512_fnmadd_ps(r1, _e, two)); }
+    r3 = _mm512_mul_ps(c3, r1);
+    r1 = _mm512_mul_ps(r0, r3);
+    r0 = _mm512_fmadd_ps(r1, c2, c1);
+    r2 = _mm512_and_ps(y, c4);
+    r0 = _mm512_xor_ps(r0, r2);
+    r0 = _mm512_fmadd_ps(r0, c3, c4);
+#ifdef FASTMATH_SAFE_CLAMP
+    // Clamp exponent-all-ones return values to signed max finite.
+    {
+        auto _bits = _mm512_castps_si512(r0);
+        auto _bad = _mm512_cmpeq_epi32_mask(   _mm512_and_si512(_bits, _mm512_set1_epi32(0x7f800000)),    _mm512_set1_epi32(0x7f800000));
+        auto _finite = _mm512_or_si512(   _mm512_and_si512(_bits, _mm512_set1_epi32(-2147483647 - 1)),    _mm512_set1_epi32(0x7f7fffff));
+        _bits = _mm512_mask_blend_epi32(_bad, _bits, _finite);
+        r0 = _mm512_castsi512_ps(_bits);
+    }
+#endif
+    return r0;
+}
+#endif
+
 // High-Prec (12..22 тактов) | Cycles: 13 | Mean: 7.2774106628312442e-06 abs | Max: 1.1682510375976562e-05 abs
 inline float fast_atan2_tier3_scalar(float x, float y) noexcept {
     float r0 = x;

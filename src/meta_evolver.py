@@ -5,6 +5,7 @@ import random
 from pathlib import Path
 from .config import PRESET_NAME, USE_ABS_ERROR
 from main import run_evolution
+from scripts.sync_hof import _record_score
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 HOF_FILE = PROJECT_ROOT / "hall_of_fame.json"
@@ -43,21 +44,18 @@ def _mutate_meta(parent: dict) -> dict:
     return child
 
 def _score_run(res: dict) -> float:
-    if not res:
-        return 1e12
-    best_mean = min(v["mean"] for v in res.values())
-    best_max = min(v["max"] for v in res.values())
-    coverage_bonus = 1.0 - 0.05 * len(res)
-    return (0.75 * best_mean + 0.25 * best_max) * coverage_bonus
+    scores = [
+        score
+        for entry in res.values()
+        if (score := _record_score(PRESET_NAME, entry)) is not None
+    ]
+    return min(scores, default=1e12)
 
 def run_meta_loop(max_rounds=20):
     hof = _load_json(HOF_FILE, {})
     best_meta = _load_json(META_FILE, DEFAULT_META.copy())
     preset_hof = hof.get(PRESET_NAME, {})
-    best_overall_score = min(
-        (0.75 * v["mean"] + 0.25 * v["max"] for v in preset_hof.values()),
-        default=1e12
-    )
+    best_overall_score = _score_run(preset_hof)
     unit = "abs" if USE_ABS_ERROR else "%"
 
     print(f"[*] Запуск цикличной мета-эволюции для '{PRESET_NAME}' (раундов: {max_rounds})")
@@ -71,20 +69,23 @@ def run_meta_loop(max_rounds=20):
 
         for tier_name, data in res.items():
             old = preset_hof.get(tier_name)
-            old_metric = (0.75 * old["mean"] + 0.25 * old["max"]) if old else 1e12
-            new_metric = 0.75 * data["mean"] + 0.25 * data["max"]
-            if new_metric < old_metric:
+            old_metric = _record_score(PRESET_NAME, old)
+            new_metric = _record_score(PRESET_NAME, data)
+            if new_metric is not None and (old_metric is None or new_metric < old_metric):
                 preset_hof[tier_name] = data
                 improved_any = True
                 print(f"    [NEW RECORD] {tier_name}: Mean={data['mean']:.5f} {unit}, Max={data['max']:.5f} {unit}, Cycles={data['cyc']:.1f}")
 
-        if score < best_overall_score:
+        if improved_any and score < best_overall_score:
             best_overall_score = score
             best_meta = candidate_meta
             _save_json(META_FILE, best_meta)
             print(f"    [+] Геном стратегий принят (новый рекордный скор: {score:.6f})")
         else:
-            print(f"    [-] Откат генома стратегий к лучшему (скор {score:.6f} >= {best_overall_score:.6f})")
+            print(
+                f"    [-] Геном не принят: нет нового composite-рекорда "
+                f"(скор {score:.6f}, текущий {best_overall_score:.6f})."
+            )
 
         if improved_any:
             hof[PRESET_NAME] = preset_hof
