@@ -152,7 +152,7 @@ def write_preset_header(preset, tiers, output_dir="."):
     ):
         cpp = entry.get("cpp") if isinstance(entry, dict) else None
         if isinstance(cpp, str) and cpp.strip():
-            blocks.append(f"// {tier}\n{cpp.rstrip()}\n")
+            blocks.append(f"// {tier}\n{cpp.rstrip().replace('-0f', '-0.0f')}\n")
 
     if len(blocks) == 1:
         return False
@@ -200,4 +200,9 @@ def sync_from_github(
         output_dir = os.path.dirname(os.path.abspath(hof_path))
         for preset in sorted(updated_presets):
             write_preset_header(preset, merged[preset], output_dir)
+            write_preset_header(
+                preset,
+                merged[preset],
+                os.path.join(output_dir, "hpp"),
+            )
     return merged
