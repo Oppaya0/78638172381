@@ -5,17 +5,23 @@ import json
 import os
 import time
 import numpy as np
-from config import (
+from src.config import (
     NUM_ISLANDS, ISLAND_POP, PROG_LEN, NUM_REGS, NUM_CONSTS,
     GENERATIONS, MIGRATION_INTERVAL, TRAIN_SAMPLES, POLISH_SAMPLES, VAL_SAMPLES,
-    X_MIN, X_MAX, Y_MIN, Y_MAX, IS_2D, IS_PAIR, USE_ABS_ERROR, USE_LOG_GRID, NUM_OPS, PRESET_NAME, target_function
+    X_MIN, X_MAX, Y_MIN, Y_MAX, IS_2D, IS_PAIR, USE_ABS_ERROR, USE_LOG_GRID,
+    NUM_OPS, PRESET_NAME, MAX_ERROR_REPORT_LIMIT, target_function
 )
-from isa import OP_NOP
-from vm_core import evaluate_individual, evolve_islands_step, run_million_exam, seed_2d_skeleton, seed_preset_skeleton
-from optimizer import eliminate_dead_code, polish_constants
-from codegen import generate_cpp_header
-from sync_hof import sync_from_github, write_preset_header
-from generate_report import generate_report
+from src.isa import OP_NOP
+from src.vm_core import evaluate_individual, evolve_islands_step, run_million_exam, seed_2d_skeleton, seed_preset_skeleton
+from src.optimizer import eliminate_dead_code, polish_constants
+from src.codegen import generate_cpp_header
+from scripts.sync_hof import sync_from_github, write_preset_header
+from scripts.generate_report import generate_report
+
+
+PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
+INCLUDE_DIR = os.path.join(PROJECT_ROOT, "include")
+HOF_PATH = os.path.join(PROJECT_ROOT, "hall_of_fame.json")
 
 def _target_values(x, y):
     values = target_function(x, y)
@@ -60,7 +66,7 @@ def _init_population(rng, progs, consts, fitness, X_train, Y_train, Z_train, ske
             fitness[isl, p] = evaluate_individual(progs[isl, p], consts[isl, p], X_train, Y_train, Z_train)
 
 def run_evolution(meta_params=None, save_hpp=True, seed=42):
-    sync_from_github()
+    sync_from_github(hof_path=HOF_PATH)
     mp = meta_params or {}
     mut_lo = mp.get("mut_lo", 0.05)
     mut_hi = mp.get("mut_hi", 0.35)
@@ -199,6 +205,12 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
         if b["prog"] is None: continue
         pc, _ = polish_constants(b["prog"], b["consts"], X_polish, Y_polish, Z_polish)
         me, mxe = run_million_exam(b["prog"], pc, X_val, Y_val, Z_val)
+        if mxe > MAX_ERROR_REPORT_LIMIT:
+            print(
+                f"[!] Пропуск {name}: максимальная ошибка {mxe:.6g} "
+                f"превышает лимит {MAX_ERROR_REPORT_LIMIT:g} {unit}"
+            )
+            continue
         cpp = generate_cpp_header(b["prog"], pc, f"{PRESET_NAME}_tier{idx_b+1}")
         results[name] = {
             "cyc": float(b["cyc"]),
@@ -213,7 +225,7 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
         print(f"{'='*70}\nКАТЕГОРИЯ: {name} | Тактов: {b['cyc']:.1f} | Mean: {me:.5f} {unit} | Max: {mxe:.5f} {unit}\n{'-'*70}\n{cpp}")
 
     if save_hpp:
-        hof_file = "hall_of_fame.json"
+        hof_file = HOF_PATH
         hof = {}
         if os.path.exists(hof_file):
             with open(hof_file, "r", encoding="utf-8") as f:
@@ -228,15 +240,10 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
         with open(hof_file, "w", encoding="utf-8") as f:
             json.dump(hof, f, indent=2, ensure_ascii=False)
 
-        if write_preset_header(PRESET_NAME, preset_hof, os.path.dirname(os.path.abspath(hof_file))):
-            out_fn = os.path.join(os.path.dirname(hof_file), out_fn)
+        if write_preset_header(PRESET_NAME, preset_hof, INCLUDE_DIR):
+            out_fn = os.path.join(INCLUDE_DIR, out_fn)
             print(f"{'='*70}\n[*] Сохранено в {out_fn} за {time.perf_counter() - t0:.2f} сек.")
-            write_preset_header(
-                PRESET_NAME,
-                preset_hof,
-                os.path.join(os.path.dirname(os.path.abspath(hof_file)), "hpp"),
-            )
-    generate_report(hof_path="hall_of_fame.json")
+    generate_report(hof_path=HOF_PATH)
     return results
 
 if __name__ == "__main__":
