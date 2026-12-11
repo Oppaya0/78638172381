@@ -68,7 +68,9 @@ inline __m256 {name}_avx2(__m256 x) noexcept {{
     __m256 x2 = _mm256_mul_ps(x, x);
     __m256 num = _mm256_fmadd_ps(_mm256_fmadd_ps(a2, x2, a1), x2, a0);
     __m256 den = _mm256_fmadd_ps(_mm256_fmadd_ps(b2, x2, b1), x2, one);
-    return _mm256_fmadd_ps(_mm256_mul_ps({fac_avx2}, num), _mm256_rcp_ps(den), {bias_avx2});
+    __m256 rcp = _mm256_rcp_ps(den);
+    rcp = _mm256_mul_ps(rcp, _mm256_fnmadd_ps(den, rcp, _mm256_set1_ps(2.0f)));
+    return _mm256_fmadd_ps(_mm256_mul_ps({fac_avx2}, num), rcp, {bias_avx2});
 }}
 #endif
 
@@ -79,7 +81,9 @@ inline __m512 {name}_avx512(__m512 x) noexcept {{
     __m512 x2 = _mm512_mul_ps(x, x);
     __m512 num = _mm512_fmadd_ps(_mm512_fmadd_ps(a2, x2, a1), x2, a0);
     __m512 den = _mm512_fmadd_ps(_mm512_fmadd_ps(b2, x2, b1), x2, one);
-    return _mm512_fmadd_ps(_mm512_mul_ps({fac_avx512}, num), _mm512_rcp14_ps(den), {bias_avx512});
+    __m512 rcp = _mm512_rcp14_ps(den);
+    rcp = _mm512_mul_ps(rcp, _mm512_fnmadd_ps(den, rcp, _mm512_set1_ps(2.0f)));
+    return _mm512_fmadd_ps(_mm512_mul_ps({fac_avx512}, num), rcp, {bias_avx512});
 }}
 #endif
 """

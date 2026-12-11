@@ -1,3 +1,8 @@
+import sys
+sys.dont_write_bytecode = True
+
+import json
+import os
 import time
 import numpy as np
 from config import (
@@ -9,17 +14,20 @@ from isa import OP_NOP
 from vm_core import evaluate_individual, evolve_islands_step, run_million_exam, seed_2d_skeleton
 from optimizer import eliminate_dead_code, polish_constants
 from codegen import generate_cpp_header
+from sync_hof import sync_from_github, write_preset_header
 
 def _init_population(rng, progs, consts, fitness, X_train, Y_train, Z_train, skel_prob):
     tot_in = NUM_REGS + NUM_CONSTS
     n_isl = progs.shape[0]
-    skel_mode = 2 if PRESET_NAME == "fast_hypot" else 0
     for isl in range(n_isl):
         for p in range(ISLAND_POP):
             if IS_2D and p < int(ISLAND_POP * skel_prob):
-                m = skel_mode if PRESET_NAME == "fast_hypot" else (p % 2)
+                m = 4 if PRESET_NAME == "fast_pow" else (2 + (p % 2) if PRESET_NAME == "fast_hypot" else (p % 2))
                 seed_2d_skeleton(progs[isl, p], consts[isl, p], m)
-                consts[isl, p, :4] *= rng.uniform(0.85, 1.15, size=4).astype(np.float32)
+                if PRESET_NAME == "fast_pow":
+                    consts[isl, p, :4] *= rng.uniform(0.98, 1.02, size=4).astype(np.float32)
+                else:
+                    consts[isl, p, :3] *= rng.uniform(0.85, 1.15, size=3).astype(np.float32)
             else:
                 ops = rng.integers(1, NUM_OPS, size=PROG_LEN)
                 ops[rng.random(PROG_LEN) < 0.70] = OP_NOP
@@ -34,6 +42,7 @@ def _init_population(rng, progs, consts, fitness, X_train, Y_train, Z_train, ske
             fitness[isl, p] = evaluate_individual(progs[isl, p], consts[isl, p], X_train, Y_train, Z_train)
 
 def run_evolution(meta_params=None, save_hpp=True, seed=42):
+    sync_from_github()
     mp = meta_params or {}
     mut_lo = mp.get("mut_lo", 0.05)
     mut_hi = mp.get("mut_hi", 0.35)
@@ -50,12 +59,28 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
     if IS_2D:
         n_tr = TRAIN_SAMPLES * 4
         n_edge = max(64, int(n_tr * edge_ratio))
-        X_train = np.concatenate([rng.uniform(X_MIN, X_MAX, n_tr - n_edge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_edge).astype(np.float32)])
-        Y_train = np.concatenate([rng.uniform(Y_MIN, Y_MAX, n_tr - n_edge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_edge).astype(np.float32)])
+        if PRESET_NAME == "fast_pow":
+            X_train = rng.uniform(X_MIN, X_MAX, n_tr).astype(np.float32)
+            Y_train = rng.uniform(Y_MIN, Y_MAX, n_tr).astype(np.float32)
+        else:
+            X_train = np.concatenate([rng.uniform(X_MIN, X_MAX, n_tr - n_edge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_edge).astype(np.float32)])
+            Y_train = np.concatenate([rng.uniform(Y_MIN, Y_MAX, n_tr - n_edge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_edge).astype(np.float32)])
+            perm = rng.permutation(len(X_train))
+            edge_mask = perm >= n_tr - n_edge
+            perm = np.concatenate((perm[edge_mask], perm[~edge_mask]))
+            X_train, Y_train = X_train[perm], Y_train[perm]
         n_pol = POLISH_SAMPLES * 2
         n_pedge = max(128, int(n_pol * edge_ratio * 0.8))
-        X_polish = np.concatenate([rng.uniform(X_MIN, X_MAX, n_pol - n_pedge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_pedge).astype(np.float32)])
-        Y_polish = np.concatenate([rng.uniform(Y_MIN, Y_MAX, n_pol - n_pedge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_pedge).astype(np.float32)])
+        if PRESET_NAME == "fast_pow":
+            X_polish = rng.uniform(X_MIN, X_MAX, n_pol).astype(np.float32)
+            Y_polish = rng.uniform(Y_MIN, Y_MAX, n_pol).astype(np.float32)
+        else:
+            X_polish = np.concatenate([rng.uniform(X_MIN, X_MAX, n_pol - n_pedge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_pedge).astype(np.float32)])
+            Y_polish = np.concatenate([rng.uniform(Y_MIN, Y_MAX, n_pol - n_pedge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_pedge).astype(np.float32)])
+            perm = rng.permutation(len(X_polish))
+            edge_mask = perm >= n_pol - n_pedge
+            perm = np.concatenate((perm[edge_mask], perm[~edge_mask]))
+            X_polish, Y_polish = X_polish[perm], Y_polish[perm]
     else:
         X_train = (np.geomspace if USE_LOG_GRID else np.linspace)(X_MIN, X_MAX, TRAIN_SAMPLES).astype(np.float32)
         X_polish = (np.geomspace if USE_LOG_GRID else np.linspace)(X_MIN, X_MAX, POLISH_SAMPLES).astype(np.float32)
@@ -105,7 +130,7 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
             for isl in range(NUM_ISLANDS):
                 bi = np.argmin(fitness[isl])
                 cp, _ = eliminate_dead_code(progs[isl, bi])
-                pc, ne = polish_constants(cp, consts[isl, bi], X_train, Y_train, Z_train)
+                pc, ne = polish_constants(cp, consts[isl, bi], X_train, Y_train, Z_train, fast_mode=True)
                 if ne < fitness[isl, bi]: consts[isl, bi], fitness[isl, bi] = pc, ne
 
         for isl in range(NUM_ISLANDS):
@@ -125,21 +150,41 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
 
     results = {}
     out_fn = f"{PRESET_NAME}_kernels.hpp"
-    header_blocks = [f"// Auto-generated by Fast-Math Crafter v6.2 ({dim}) for {PRESET_NAME}\n#pragma once\n#include <cmath>\n#include <cstdint>\n#include <cstring>\n#include <immintrin.h>\n"]
 
     for idx_b, (name, b) in enumerate(buckets.items()):
         if b["prog"] is None: continue
         pc, _ = polish_constants(b["prog"], b["consts"], X_polish, Y_polish, Z_polish)
         me, mxe = run_million_exam(b["prog"], pc, X_val, Y_val, Z_val)
         cpp = generate_cpp_header(b["prog"], pc, f"{PRESET_NAME}_tier{idx_b+1}")
-        results[name] = {"cyc": float(b["cyc"]), "mean": float(me), "max": float(mxe), "cpp": cpp}
-        header_blocks.append(f"// {name} | Cycles: {b['cyc']:.1f} | Mean: {me:.5f} {unit} | Max: {mxe:.5f} {unit}\n{cpp}\n")
+        results[name] = {
+            "cyc": float(b["cyc"]),
+            "mean": float(me),
+            "max": float(mxe),
+            "prog": b["prog"].tolist(),
+            "consts": pc.tolist(),
+            "cpp": cpp,
+        }
         print(f"{'='*70}\nКАТЕГОРИЯ: {name} | Тактов: {b['cyc']:.1f} | Mean: {me:.5f} {unit} | Max: {mxe:.5f} {unit}\n{'-'*70}\n{cpp}")
 
-    if save_hpp and len(header_blocks) > 1:
-        with open(out_fn, "w", encoding="utf-8") as f:
-            f.write("\n".join(header_blocks))
-        print(f"{'='*70}\n[*] Сохранено в {out_fn} за {time.perf_counter() - t0:.2f} сек.")
+    if save_hpp:
+        hof_file = "hall_of_fame.json"
+        hof = {}
+        if os.path.exists(hof_file):
+            with open(hof_file, "r", encoding="utf-8") as f:
+                hof = json.load(f)
+        preset_hof = hof.setdefault(PRESET_NAME, {})
+        for name, data in results.items():
+            old = preset_hof.get(name)
+            old_score = 0.75 * old["mean"] + 0.25 * old["max"] if old else 1e12
+            new_score = 0.75 * data["mean"] + 0.25 * data["max"]
+            if new_score < old_score:
+                preset_hof[name] = data
+        with open(hof_file, "w", encoding="utf-8") as f:
+            json.dump(hof, f, indent=2, ensure_ascii=False)
+
+        if write_preset_header(PRESET_NAME, preset_hof, os.path.dirname(os.path.abspath(hof_file))):
+            out_fn = os.path.join(os.path.dirname(hof_file), out_fn)
+            print(f"{'='*70}\n[*] Сохранено в {out_fn} за {time.perf_counter() - t0:.2f} сек.")
     return results
 
 if __name__ == "__main__":

@@ -12,9 +12,13 @@ HOF_FILE = "hall_of_fame.json"
 def _build_dense_grid(n_pts=32768):
     rng = np.random.default_rng(2026)
     if IS_2D:
-        n_edge = n_pts // 6
-        x = np.concatenate([rng.uniform(X_MIN, X_MAX, n_pts - n_edge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_edge).astype(np.float32)])
-        y = np.concatenate([rng.uniform(Y_MIN, Y_MAX, n_pts - n_edge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_edge).astype(np.float32)])
+        if PRESET_NAME == "fast_pow":
+            x = rng.uniform(X_MIN, X_MAX, n_pts).astype(np.float32)
+            y = rng.uniform(Y_MIN, Y_MAX, n_pts).astype(np.float32)
+        else:
+            n_edge = n_pts // 6
+            x = np.concatenate([rng.uniform(X_MIN, X_MAX, n_pts - n_edge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_edge).astype(np.float32)])
+            y = np.concatenate([rng.uniform(Y_MIN, Y_MAX, n_pts - n_edge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_edge).astype(np.float32)])
     else:
         x = (np.geomspace if USE_LOG_GRID else np.linspace)(X_MIN, X_MAX, n_pts).astype(np.float32)
         y = np.zeros_like(x, dtype=np.float32)

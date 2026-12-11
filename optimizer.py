@@ -1,11 +1,44 @@
 import numpy as np
+from numba import njit
 from scipy.optimize import minimize, differential_evolution
 from config import PROG_LEN, NUM_REGS, ALLOW_BIT_OPS, IS_2D
 from isa import (
     OP_COSTS, OP_NOP, OP_ADD, OP_SUB, OP_MUL, OP_FMA, OP_RCP,
-    OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_CVT_F2I, OP_CVT_I2F
+    OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_SHR1,
+    OP_CVT_F2I, OP_CVT_I2F, OP_SEL_LT
 )
 from vm_core import eval_program_single, evaluate_individual
+
+@njit(cache=True)
+def evaluate_minimax_njit(prog, consts, X, Y, Z_true, is_2d):
+    n = X.shape[0]
+    if n == 0:
+        return 1e12
+
+    total_err = 0.0
+    max_e = 0.0
+    first_pred = np.float32(0.0)
+    is_constant = True
+    probe = min(32, n)
+    for i in range(n):
+        pred = eval_program_single(prog, consts, X[i], Y[i])
+        if np.isnan(pred) or np.isinf(pred):
+            return 1e12
+        if i == 0:
+            first_pred = pred
+        elif i < probe and pred != first_pred:
+            is_constant = False
+
+        zt = float(Z_true[i])
+        err = abs(float(pred) - zt) if is_2d else (abs(float(pred) - zt) / max(abs(zt), 1e-3))
+        total_err += err
+        if i % 4 == 0 and err > max_e:
+            max_e = err
+
+    if is_constant:
+        return 1e9
+    return 0.75 * (total_err / n) + 0.25 * max_e
+
 
 def eliminate_dead_code(prog: np.ndarray):
     clean = prog.copy()
@@ -20,54 +53,67 @@ def eliminate_dead_code(prog: np.ndarray):
         cycles += OP_COSTS[op]
         live.remove(dst)
         args = [clean[i, 2]]
-        if op in (OP_ADD, OP_SUB, OP_MUL, OP_FMA, OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND):
+        if op in (OP_ADD, OP_SUB, OP_MUL, OP_FMA, OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_SEL_LT):
             args.append(clean[i, 3])
-        if op == OP_FMA:
+        if op in (OP_FMA, OP_SEL_LT):
             args.append(clean[i, 4])
         for src in args:
             if 0 <= src < (NUM_REGS - 2): live.add(src)
     return clean, cycles
 
 def _minimax_loss(prog, consts, X, Y, Z_true) -> float:
-    base = evaluate_individual(prog, consts, X, Y, Z_true)
-    if base >= 1e8: return base
-    max_e = 0.0
-    for i in range(0, X.shape[0], 4):
-        pred = float(eval_program_single(prog, consts, X[i], Y[i]))
-        if np.isnan(pred) or np.isinf(pred): return 1e12
-        zt = float(Z_true[i])
-        err = abs(pred - zt) if IS_2D else (abs(pred - zt) / max(abs(zt), 1e-3))
-        if err > max_e: max_e = err
-    return 0.75 * base + 0.25 * max_e
+    return evaluate_minimax_njit(prog, consts, X, Y, Z_true, IS_2D)
 
-def polish_constants(prog, init_consts, X, Y, Z_true):
+
+def polish_constants(prog, init_consts, X, Y, Z_true, fast_mode: bool = False):
     best_c = init_consts.copy()
     best_loss = _minimax_loss(prog, best_c, X, Y, Z_true)
-    used = {prog[i, p] - NUM_REGS for i in range(PROG_LEN) if prog[i, 0] != OP_NOP for p in (2, 3, 4) if prog[i, p] >= NUM_REGS}
+    used, bit_used = set(), set()
+    binary_ops = (OP_ADD, OP_SUB, OP_MUL, OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND)
+    bit_ops = (OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_SHR1)
+    for i in range(PROG_LEN):
+        op = prog[i, 0]
+        if op == OP_NOP:
+            continue
+        if op in (OP_FMA, OP_SEL_LT):
+            operands = (2, 3, 4)
+        elif op in binary_ops:
+            operands = (2, 3)
+        else:
+            operands = (2,)
+        for operand_pos in operands:
+            operand = prog[i, operand_pos]
+            if NUM_REGS <= operand < NUM_REGS + best_c.shape[0]:
+                const_idx = operand - NUM_REGS
+                used.add(const_idx)
+                if op in bit_ops:
+                    bit_used.add(const_idx)
 
     if ALLOW_BIT_OPS:
-        for c_idx in (4, 5):
-            if c_idx not in used: continue
-            cur = int(np.array([best_c[c_idx]], dtype=np.float32).view(np.int32)[0])
+        for c_idx in sorted(bit_used):
+            cur = int(np.array([best_c[c_idx]], dtype=np.float32).view(np.uint32)[0])
             step = 0x00100000
             while step >= 1:
                 imp = False
                 for s in (-1, 1):
                     cb = cur + s * step
-                    if 0x10000000 <= cb <= 0x7E000000:
+                    if 0x10000000 <= cb <= 0xFE000000:
                         tc = best_c.copy()
-                        tc[c_idx] = np.array([cb], dtype=np.int32).view(np.float32)[0]
+                        tc[c_idx] = np.array([cb], dtype=np.uint32).view(np.float32)[0]
                         l = _minimax_loss(prog, tc, X, Y, Z_true)
                         if l < best_loss:
                             best_loss, best_c, cur, imp = l, tc, cb, True
                             break
                 if not imp: step //= 2
 
-    flist = sorted([i for i in used if i < 4])
+    flist = sorted(used - bit_used)
     if flist:
         has_cvt = any(prog[i, 0] in (OP_CVT_F2I, OP_CVT_I2F) for i in range(PROG_LEN))
         has_rcp = any(prog[i, 0] == OP_RCP for i in range(PROG_LEN))
         x0 = np.array([float(best_c[i]) for i in flist], dtype=np.float64)
+        de_maxiter = 25 if fast_mode else 120
+        de_popsize = 8 if fast_mode else 12
+        minimize_maxiter = 300 if fast_mode else 1200
 
         def fn(p):
             tc = best_c.copy()
@@ -75,13 +121,13 @@ def polish_constants(prog, init_consts, X, Y, Z_true):
             return _minimax_loss(prog, tc, X, Y, Z_true)
 
         if has_cvt:
-            de = differential_evolution(fn, [(-2e9, 2e9)] * len(flist), maxiter=120, popsize=12, tol=1e-5, polish=False, seed=42)
-            res = minimize(fn, de.x if de.fun < best_loss else x0, method='Nelder-Mead', options={'maxiter': 1500, 'xatol': 1.0, 'fatol': 1e-7})
+            de = differential_evolution(fn, [(-2e9, 2e9)] * len(flist), maxiter=de_maxiter, popsize=de_popsize, tol=1e-5, polish=False, seed=42)
+            res = minimize(fn, de.x if de.fun < best_loss else x0, method='Nelder-Mead', options={'maxiter': minimize_maxiter, 'xatol': 1.0, 'fatol': 1e-7})
         elif has_rcp:
-            de = differential_evolution(fn, [(-15.0, 15.0)] * len(flist), maxiter=100, popsize=12, tol=1e-5, polish=False, seed=42)
-            res = minimize(fn, de.x if de.fun < best_loss else x0, method='Powell', options={'maxiter': 1000, 'ftol': 1e-9})
+            de = differential_evolution(fn, [(-15.0, 15.0)] * len(flist), maxiter=de_maxiter, popsize=de_popsize, tol=1e-5, polish=False, seed=42)
+            res = minimize(fn, de.x if de.fun < best_loss else x0, method='Powell', options={'maxiter': minimize_maxiter, 'ftol': 1e-9})
         else:
-            res = minimize(fn, x0, method='Powell', options={'maxiter': 1000, 'ftol': 1e-9})
+            res = minimize(fn, x0, method='Powell', options={'maxiter': minimize_maxiter, 'ftol': 1e-9})
 
         cc = best_c.copy()
         for k, idx in enumerate(flist): cc[idx] = np.float32(res.x[k])

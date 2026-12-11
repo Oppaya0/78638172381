@@ -2,8 +2,19 @@ import numpy as np
 from config import PROG_LEN, NUM_REGS, IS_2D
 from isa import (
     OP_NOP, OP_MOV, OP_ADD, OP_SUB, OP_MUL, OP_FMA, OP_RCP, OP_MAX0, OP_ABS,
-    OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_SHR1, OP_CVT_F2I, OP_CVT_I2F
+    OP_MIN, OP_MAX, OP_BIT_MAGIC, OP_BIT_XOR, OP_BIT_AND, OP_SHR1, OP_CVT_F2I, OP_CVT_I2F,
+    OP_SEL_LT
 )
+
+def _fmt_f32(val: float) -> str:
+    value = np.float32(val)
+    bits = np.array([value], dtype=np.float32).view(np.uint32)[0]
+    if bits == 0x80000000:
+        return "-0.0f"
+    text = format(float(value), ".9g")
+    if "." not in text and "e" not in text.lower():
+        text += ".0"
+    return f"{text}f"
 
 def _collect_usage(prog: np.ndarray):
     used_consts = set()
@@ -40,7 +51,7 @@ def _emit_body(prog: np.ndarray, consts: np.ndarray, used_regs: set, used_consts
             if r not in (0, 4, 5): lines.append(f"    float r{r} = 0.0f;")
         for c in sorted(used_consts):
             hex_b = f"0x{np.array([consts[c]], dtype=np.float32).view(np.uint32)[0]:08x}"
-            lines.append(f"    const float c{c} = {consts[c]:.9g}f; // {hex_b}")
+            lines.append(f"    const float c{c} = {_fmt_f32(consts[c])}; // {hex_b}")
         if has_bits:
             lines.append("    int32_t ia, ib, ir;")
     elif mode == "avx2":
@@ -48,7 +59,7 @@ def _emit_body(prog: np.ndarray, consts: np.ndarray, used_regs: set, used_consts
         for r in sorted(used_regs):
             if r not in (0, 4, 5): lines.append(f"    __m256 r{r} = _mm256_setzero_ps();")
         for c in sorted(used_consts):
-            lines.append(f"    const __m256 c{c} = _mm256_set1_ps({consts[c]:.9g}f);")
+            lines.append(f"    const __m256 c{c} = _mm256_set1_ps({_fmt_f32(consts[c])});")
         if has_rcp:
             lines.append("    const __m256 two = _mm256_set1_ps(2.0f);")
     else:
@@ -56,7 +67,7 @@ def _emit_body(prog: np.ndarray, consts: np.ndarray, used_regs: set, used_consts
         for r in sorted(used_regs):
             if r not in (0, 4, 5): lines.append(f"    __m512 r{r} = _mm512_setzero_ps();")
         for c in sorted(used_consts):
-            lines.append(f"    const __m512 c{c} = _mm512_set1_ps({consts[c]:.9g}f);")
+            lines.append(f"    const __m512 c{c} = _mm512_set1_ps({_fmt_f32(consts[c])});")
         if has_rcp:
             lines.append("    const __m512 two = _mm512_set1_ps(2.0f);")
 
@@ -75,6 +86,7 @@ def _emit_body(prog: np.ndarray, consts: np.ndarray, used_regs: set, used_consts
             elif op == OP_SUB: lines.append(f"    {dst} = {a1} - {a2};")
             elif op == OP_MUL: lines.append(f"    {dst} = {a1} * {a2};")
             elif op == OP_FMA: lines.append(f"    {dst} = {a1} * {a2} + {a3};")
+            elif op == OP_SEL_LT: lines.append(f"    {dst} = ({a1} < 0.0f) ? {a2} : {a3};")
             elif op == OP_RCP: lines.append(f"    {dst} = 1.0f / {a1};")
             elif op == OP_MAX0: lines.append(f"    {dst} = {a1} > 0.0f ? {a1} : 0.0f;")
             elif op == OP_ABS: lines.append(f"    {dst} = std::fabs({a1});")
@@ -92,6 +104,11 @@ def _emit_body(prog: np.ndarray, consts: np.ndarray, used_regs: set, used_consts
             elif op == OP_SUB: lines.append(f"    {dst} = {p}_sub_ps({a1}, {a2});")
             elif op == OP_MUL: lines.append(f"    {dst} = {p}_mul_ps({a1}, {a2});")
             elif op == OP_FMA: lines.append(f"    {dst} = {p}_fmadd_ps({a1}, {a2}, {a3});")
+            elif op == OP_SEL_LT:
+                if mode == "avx2":
+                    lines.append(f"    {dst} = _mm256_blendv_ps({a3}, {a2}, {a1});")
+                else:
+                    lines.append(f"    {dst} = _mm512_mask_blend_ps(_mm512_movepi32_mask(_mm512_castps_si512({a1})), {a3}, {a2});")
             elif op == OP_RCP:
                 lines.append(f"    {{ auto _e = {rcp_fn}({a1}); {dst} = {p}_mul_ps(_e, {p}_fnmadd_ps({a1}, _e, two)); }}")
             elif op == OP_MAX0: lines.append(f"    {dst} = {p}_max_ps({a1}, {p}_setzero_ps());")

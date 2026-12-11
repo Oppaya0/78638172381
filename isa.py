@@ -17,8 +17,9 @@ OP_BIT_AND   = 13  # dst = bits_to_float(float_to_bits(src1) & float_to_bits(src
 OP_SHR1      = 14  # dst = bits_to_float(float_to_bits(src1) >> 1)
 OP_CVT_F2I   = 15  # dst = bits_to_float(int32(src1))
 OP_CVT_I2F   = 16  # dst = float(float_to_bits(src1))
-TOTAL_OPS    = 17
+OP_SEL_LT    = 17  # dst = (src1 < 0.0f) ? src2 : src3
+TOTAL_OPS    = 18
 
 OP_COSTS = np.array([
-    0.0, 0.5, 1.0, 1.0, 1.0, 1.5, 1.5, 0.5, 0.5, 0.5, 0.5, 2.0, 1.0, 1.0, 1.0, 1.5, 1.5
+    0.0, 0.5, 1.0, 1.0, 1.0, 1.5, 1.5, 0.5, 0.5, 0.5, 0.5, 2.0, 1.0, 1.0, 1.0, 1.5, 1.5, 1.0
 ], dtype=np.float64)

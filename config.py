@@ -1,7 +1,7 @@
 import numpy as np
 from isa import TOTAL_OPS
 
-ACTIVE_PRESET = "fast_atan2"
+ACTIVE_PRESET = "fast_pow"
 
 NUM_ISLANDS = 12
 ISLAND_POP = 300
@@ -71,5 +71,5 @@ elif ACTIVE_PRESET == "fast_hypot":
     Y_MIN, Y_MAX = -100.0, 100.0
     def target_function(x, y): return np.hypot(x, y)
 
-PROG_LEN = 16 if IS_2D else 12
+PROG_LEN = 18 if IS_2D else 12
 NUM_OPS = TOTAL_OPS if ALLOW_BIT_OPS else 11
