@@ -1,6 +1,7 @@
 import os
 import json
 import numpy as np
+from numba import njit
 from scipy.optimize import minimize
 from pathlib import Path
 from .config import PRESET_NAME, IS_2D, IS_PAIR, USE_ABS_ERROR, MAX_ERROR_REPORT_LIMIT, X_MIN, X_MAX, Y_MIN, Y_MAX, PROG_LEN, NUM_REGS, USE_LOG_GRID, target_function
@@ -11,6 +12,34 @@ from scripts.sync_hof import _record_score
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 HOF_FILE = PROJECT_ROOT / "hall_of_fame.json"
+
+
+@njit(fastmath=False)
+def _eval_vec_single_jit(prog, consts, X, Y):
+    n = X.shape[0]
+    out = np.empty(n, dtype=np.float32)
+    for i in range(n):
+        v = eval_program_single(prog, consts, X[i], Y[i])
+        if np.isnan(v) or np.isinf(v):
+            out[0] = np.nan
+            return out
+        out[i] = v
+    return out
+
+
+@njit(fastmath=False)
+def _eval_vec_pair_jit(prog, consts, X, Y):
+    n = X.shape[0]
+    out = np.empty((2, n), dtype=np.float32)
+    for i in range(n):
+        sin_value, cos_value = eval_program_pair(prog, consts, X[i], Y[i])
+        if not np.isfinite(sin_value) or not np.isfinite(cos_value):
+            out[0, 0] = np.nan
+            return out
+        out[0, i] = sin_value
+        out[1, i] = cos_value
+    return out
+
 
 def _build_dense_grid(n_pts=32768):
     rng = np.random.default_rng(2026)
@@ -29,21 +58,14 @@ def _build_dense_grid(n_pts=32768):
     z = np.stack((values[0].astype(np.float32), values[1].astype(np.float32))) if IS_PAIR else values.astype(np.float32)
     return x, y, z
 
+
 def _eval_vec(prog, consts, X, Y):
-    n = X.shape[0]
-    out = np.empty((2, n), dtype=np.float32) if IS_PAIR else np.empty(n, dtype=np.float32)
-    for i in range(n):
-        if IS_PAIR:
-            sin_value, cos_value = eval_program_pair(prog, consts, X[i], Y[i])
-            if not np.isfinite(sin_value) or not np.isfinite(cos_value):
-                return None
-            out[0, i], out[1, i] = sin_value, cos_value
-        else:
-            v = eval_program_single(prog, consts, X[i], Y[i])
-            if np.isnan(v) or np.isinf(v):
-                return None
-            out[i] = v
-    return out
+    if IS_PAIR:
+        out = _eval_vec_pair_jit(prog, consts, X, Y)
+        return None if np.isnan(out[0, 0]) else out
+    out = _eval_vec_single_jit(prog, consts, X, Y)
+    return None if np.isnan(out[0]) else out
+
 
 def polish_minimax_irls(prog: np.ndarray, init_consts: np.ndarray, X, Y, Z_true, iters=8):
     used = sorted({prog[i, p] - NUM_REGS for i in range(PROG_LEN) if prog[i, 0] != OP_NOP for p in (2, 3, 4) if prog[i, p] >= NUM_REGS and (prog[i, p] - NUM_REGS) < 4})
@@ -92,6 +114,7 @@ def polish_minimax_irls(prog: np.ndarray, init_consts: np.ndarray, X, Y, Z_true,
 
     return best_c
 
+
 def run_remez_pass():
     if not os.path.exists(HOF_FILE):
         print(f"[!] Файл {HOF_FILE} не найден. Дождитесь завершения хотя бы 1 раунда meta_evolver.py.")
@@ -105,15 +128,16 @@ def run_remez_pass():
         print(f"[!] В {HOF_FILE} пока нет записей для {PRESET_NAME}.")
         return
 
-    print(f"[*] Запуск минимаксной доводки Чебышёва/IRLS для {PRESET_NAME} (32 768 точек)...")
-    X_d, Y_d, Z_d = _build_dense_grid(32768)
+    grid_pts = 32768 if (USE_LOG_GRID or IS_2D) else 8192
+    print(f"[*] Запуск минимаксной доводки Чебышёва/IRLS для {PRESET_NAME} ({grid_pts} точек)...")
+    X_d, Y_d, Z_d = _build_dense_grid(grid_pts)
     rng = np.random.default_rng(42)
     X_val = rng.uniform(X_MIN, X_MAX, 1_000_000).astype(np.float32)
     Y_val = rng.uniform(Y_MIN, Y_MAX, 1_000_000).astype(np.float32) if IS_2D else np.zeros(1_000_000, dtype=np.float32)
     values = target_function(X_val, Y_val)
     Z_val = np.stack((values[0].astype(np.float32), values[1].astype(np.float32))) if IS_PAIR else values.astype(np.float32)
 
-    unit = "abs" if IS_2D or IS_PAIR else "%"
+    unit = "abs" if IS_ABS_ERROR else "%"
     updated = False
     for idx_t, (t_name, t_data) in enumerate(preset_hof.items(), 1):
         if "prog" not in t_data or "consts" not in t_data:
@@ -155,6 +179,6 @@ def run_remez_pass():
                 f.write(f"// {t_name} | Cycles: {t_data['cyc']:.1f} | Mean: {t_data['mean']:.5f} {unit} | Max: {t_data['max']:.5f} {unit}\n{t_data['cpp']}\n\n")
         print(f"[*] Обновлённый заголовок записан в {out_fn}!")
 
+
 if __name__ == "__main__":
     run_remez_pass()
-
