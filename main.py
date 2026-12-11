@@ -24,6 +24,8 @@ INCLUDE_DIR = os.path.join(PROJECT_ROOT, "include")
 HOF_PATH = os.path.join(PROJECT_ROOT, "hall_of_fame.json")
 
 NEW_PRESETS = (
+    "fast_rsqrt",
+    "fast_rsqrt",
     "fast_inv_sqrt_rsqrt",
     "fast_exp_decay",
     "fast_smoothstep_hermite",
@@ -42,7 +44,9 @@ def _seed_new_preset(prog, consts):
             [opcode, dst, src1, src2, src3], dtype=np.int32
         )
 
-    if PRESET_NAME in ("fast_inv_sqrt_rsqrt", "fast_gravity_falloff"):
+    if PRESET_NAME in ("fast_rsqrt",
+    "fast_rsqrt",
+    "fast_inv_sqrt_rsqrt", "fast_gravity_falloff"):
         consts[0] = np.asarray([0x5F3759DF], dtype=np.uint32).view(np.float32)[0]
         consts[1] = np.float32(-0.5)
         consts[2] = np.float32(1.5)
