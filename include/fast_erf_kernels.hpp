@@ -1,11 +1,11 @@
-// Hall-of-Fame kernels
+// Remez-Polished Hall-of-Fame Kernels (1D) for fast_erf
 #pragma once
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <immintrin.h>
 
-// Ultra-Fast (<= 6 тактов) | Cycles: 5 | Mean: 0.046474619869255156 abs | Max: 0.075617015361785889 abs
+// Ultra-Fast (<= 6 тактов) | Cycles: 5.0 | Mean: 0.04646 abs | Max: 0.07562 abs
 inline float fast_erf_tier1_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
@@ -83,3 +83,4 @@ inline __m512 fast_erf_tier1_avx512(__m512 x) noexcept {
     return r0;
 }
 #endif
+
