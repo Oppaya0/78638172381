@@ -1,0 +1,146 @@
+import time
+import numpy as np
+from config import (
+    NUM_ISLANDS, ISLAND_POP, PROG_LEN, NUM_REGS, NUM_CONSTS,
+    GENERATIONS, MIGRATION_INTERVAL, TRAIN_SAMPLES, POLISH_SAMPLES, VAL_SAMPLES,
+    X_MIN, X_MAX, Y_MIN, Y_MAX, IS_2D, USE_LOG_GRID, NUM_OPS, PRESET_NAME, target_function
+)
+from isa import OP_NOP
+from vm_core import evaluate_individual, evolve_islands_step, run_million_exam, seed_2d_skeleton
+from optimizer import eliminate_dead_code, polish_constants
+from codegen import generate_cpp_header
+
+def _init_population(rng, progs, consts, fitness, X_train, Y_train, Z_train, skel_prob):
+    tot_in = NUM_REGS + NUM_CONSTS
+    n_isl = progs.shape[0]
+    skel_mode = 2 if PRESET_NAME == "fast_hypot" else 0
+    for isl in range(n_isl):
+        for p in range(ISLAND_POP):
+            if IS_2D and p < int(ISLAND_POP * skel_prob):
+                m = skel_mode if PRESET_NAME == "fast_hypot" else (p % 2)
+                seed_2d_skeleton(progs[isl, p], consts[isl, p], m)
+                consts[isl, p, :4] *= rng.uniform(0.85, 1.15, size=4).astype(np.float32)
+            else:
+                ops = rng.integers(1, NUM_OPS, size=PROG_LEN)
+                ops[rng.random(PROG_LEN) < 0.70] = OP_NOP
+                progs[isl, p, :, 0] = ops
+                progs[isl, p, :, 1] = rng.integers(0, NUM_REGS - 2, size=PROG_LEN)
+                progs[isl, p, :, 2] = np.where(rng.random(PROG_LEN) < 0.40, 4, rng.integers(0, tot_in, size=PROG_LEN))
+                progs[isl, p, :, 3] = np.where(rng.random(PROG_LEN) < 0.35, 5 if IS_2D else 10, rng.integers(0, tot_in, size=PROG_LEN))
+                progs[isl, p, :, 4] = rng.integers(0, tot_in, size=PROG_LEN)
+                b1 = np.int32(-2147483648).view(np.float32) if IS_2D else np.int32(rng.integers(0x35000000, 0x65000000)).view(np.float32)
+                b2 = np.int32(rng.integers(0x30000000, 0x70000000)).view(np.float32)
+                consts[isl, p] = np.array([rng.uniform(-1.5, 1.5), rng.uniform(-1.5, 1.5), rng.uniform(-1.5, 1.5), rng.uniform(-1.5, 1.5), b1, b2], dtype=np.float32)
+            fitness[isl, p] = evaluate_individual(progs[isl, p], consts[isl, p], X_train, Y_train, Z_train)
+
+def run_evolution(meta_params=None, save_hpp=True, seed=42):
+    mp = meta_params or {}
+    mut_lo = mp.get("mut_lo", 0.05)
+    mut_hi = mp.get("mut_hi", 0.35)
+    macro_prob = mp.get("macro_prob", 0.18)
+    skel_prob = mp.get("skel_prob", 0.25)
+    edge_ratio = mp.get("edge_ratio", 0.16)
+    stagnation_limit = mp.get("stagnation_limit", 100)
+
+    dim = "2D" if IS_2D else "1D"
+    print(f"[*] Fast-Math Crafter v6.2 ({dim}) | Цель: {PRESET_NAME} | Потоков: {NUM_ISLANDS}")
+    t0 = time.perf_counter()
+    rng = np.random.default_rng(seed)
+
+    if IS_2D:
+        n_tr = TRAIN_SAMPLES * 4
+        n_edge = max(64, int(n_tr * edge_ratio))
+        X_train = np.concatenate([rng.uniform(X_MIN, X_MAX, n_tr - n_edge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_edge).astype(np.float32)])
+        Y_train = np.concatenate([rng.uniform(Y_MIN, Y_MAX, n_tr - n_edge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_edge).astype(np.float32)])
+        n_pol = POLISH_SAMPLES * 2
+        n_pedge = max(128, int(n_pol * edge_ratio * 0.8))
+        X_polish = np.concatenate([rng.uniform(X_MIN, X_MAX, n_pol - n_pedge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_pedge).astype(np.float32)])
+        Y_polish = np.concatenate([rng.uniform(Y_MIN, Y_MAX, n_pol - n_pedge).astype(np.float32), rng.uniform(-1e-3, 1e-3, n_pedge).astype(np.float32)])
+    else:
+        X_train = (np.geomspace if USE_LOG_GRID else np.linspace)(X_MIN, X_MAX, TRAIN_SAMPLES).astype(np.float32)
+        X_polish = (np.geomspace if USE_LOG_GRID else np.linspace)(X_MIN, X_MAX, POLISH_SAMPLES).astype(np.float32)
+        Y_train = np.zeros_like(X_train, dtype=np.float32)
+        Y_polish = np.zeros_like(X_polish, dtype=np.float32)
+
+    Z_train = target_function(X_train, Y_train).astype(np.float32)
+    Z_polish = target_function(X_polish, Y_polish).astype(np.float32)
+
+    mut_rates = np.linspace(mut_lo, mut_hi, NUM_ISLANDS).astype(np.float64)
+    locked = np.zeros(NUM_ISLANDS, dtype=np.int32)
+    progs = np.zeros((NUM_ISLANDS, ISLAND_POP, PROG_LEN, 5), dtype=np.int32)
+    consts = np.zeros((NUM_ISLANDS, ISLAND_POP, NUM_CONSTS), dtype=np.float32)
+    fitness = np.full((NUM_ISLANDS, ISLAND_POP), 1e12, dtype=np.float64)
+
+    _init_population(rng, progs, consts, fitness, X_train, Y_train, Z_train, skel_prob)
+    buckets = {
+        "Ultra-Fast (<= 6 тактов)":   {"min": 0.1,   "max": 6.0,  "err": 1e12, "prog": None, "consts": None, "cyc": 0.0},
+        "Balanced (6..12 тактов)":    {"min": 6.01,  "max": 12.0, "err": 1e12, "prog": None, "consts": None, "cyc": 0.0},
+        "High-Prec (12..22 тактов)":  {"min": 12.01, "max": 22.0, "err": 1e12, "prog": None, "consts": None, "cyc": 0.0},
+    }
+    unit = "abs" if IS_2D else "%"
+    disp = 1.0 if IS_2D else 100.0
+    best_hist, stag_gens = np.min(fitness), 0
+
+    print("[*] Фаза 1: Универсальная каскадная эволюция...")
+    for gen in range(0, GENERATIONS, MIGRATION_INTERVAL):
+        evolve_islands_step(progs, consts, fitness, mut_rates, locked, macro_prob, X_train, Y_train, Z_train, MIGRATION_INTERVAL * ISLAND_POP, gen * 100 + seed)
+        for gs in (0, 4, 8):
+            for off in range(4):
+                i, ni = gs + off, gs + ((off + 1) % 4)
+                bi, wn = np.argmin(fitness[i]), np.argmax(fitness[ni])
+                progs[ni, wn], consts[ni, wn], fitness[ni, wn] = progs[i, bi].copy(), consts[i, bi].copy(), fitness[i, bi]
+
+        cur_best = np.min(fitness)
+        if cur_best < best_hist * 0.999:
+            best_hist, stag_gens = cur_best, 0
+        else:
+            stag_gens += MIGRATION_INTERVAL
+
+        if stag_gens >= stagnation_limit:
+            print(f"    [!] Стагнация ({stag_gens} пок.) -> перезасев островов 4..11...")
+            _init_population(rng, progs[4:], consts[4:], fitness[4:], X_train, Y_train, Z_train, skel_prob)
+            stag_gens = 0
+
+        if (gen + MIGRATION_INTERVAL) % 200 == 0:
+            for isl in range(NUM_ISLANDS):
+                bi = np.argmin(fitness[isl])
+                cp, _ = eliminate_dead_code(progs[isl, bi])
+                pc, ne = polish_constants(cp, consts[isl, bi], X_train, Y_train, Z_train)
+                if ne < fitness[isl, bi]: consts[isl, bi], fitness[isl, bi] = pc, ne
+
+        for isl in range(NUM_ISLANDS):
+            for p_idx in (np.argmin(fitness[isl]), rng.integers(0, ISLAND_POP)):
+                cp, cyc = eliminate_dead_code(progs[isl, p_idx])
+                err = fitness[isl, p_idx]
+                for b in buckets.values():
+                    if b["min"] <= cyc <= b["max"] and err < b["err"]:
+                        b["err"], b["prog"], b["consts"], b["cyc"] = err, cp.copy(), consts[isl, p_idx].copy(), cyc
+
+        print(f"    Поколение {gen + MIGRATION_INTERVAL:3d}/{GENERATIONS} | Лучшая ошибка: {np.min(fitness) * disp:.5f} {unit}")
+
+    print("\n[*] Фаза 2: Финальная полировка + Экзамен 1M точек...")
+    X_val = rng.uniform(X_MIN, X_MAX, VAL_SAMPLES).astype(np.float32)
+    Y_val = rng.uniform(Y_MIN, Y_MAX, VAL_SAMPLES).astype(np.float32) if IS_2D else np.zeros(VAL_SAMPLES, dtype=np.float32)
+    Z_val = target_function(X_val, Y_val).astype(np.float32)
+
+    results = {}
+    out_fn = f"{PRESET_NAME}_kernels.hpp"
+    header_blocks = [f"// Auto-generated by Fast-Math Crafter v6.2 ({dim}) for {PRESET_NAME}\n#pragma once\n#include <cmath>\n#include <cstdint>\n#include <cstring>\n#include <immintrin.h>\n"]
+
+    for idx_b, (name, b) in enumerate(buckets.items()):
+        if b["prog"] is None: continue
+        pc, _ = polish_constants(b["prog"], b["consts"], X_polish, Y_polish, Z_polish)
+        me, mxe = run_million_exam(b["prog"], pc, X_val, Y_val, Z_val)
+        cpp = generate_cpp_header(b["prog"], pc, f"{PRESET_NAME}_tier{idx_b+1}")
+        results[name] = {"cyc": float(b["cyc"]), "mean": float(me), "max": float(mxe), "cpp": cpp}
+        header_blocks.append(f"// {name} | Cycles: {b['cyc']:.1f} | Mean: {me:.5f} {unit} | Max: {mxe:.5f} {unit}\n{cpp}\n")
+        print(f"{'='*70}\nКАТЕГОРИЯ: {name} | Тактов: {b['cyc']:.1f} | Mean: {me:.5f} {unit} | Max: {mxe:.5f} {unit}\n{'-'*70}\n{cpp}")
+
+    if save_hpp and len(header_blocks) > 1:
+        with open(out_fn, "w", encoding="utf-8") as f:
+            f.write("\n".join(header_blocks))
+        print(f"{'='*70}\n[*] Сохранено в {out_fn} за {time.perf_counter() - t0:.2f} сек.")
+    return results
+
+if __name__ == "__main__":
+    run_evolution()

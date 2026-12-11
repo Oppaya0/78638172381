@@ -1,0 +1,8 @@
+{
+  "mut_lo": 0.0521,
+  "mut_hi": 0.379,
+  "macro_prob": 0.18,
+  "skel_prob": 0.3,
+  "edge_ratio": 0.16,
+  "stagnation_limit": 100
+}
