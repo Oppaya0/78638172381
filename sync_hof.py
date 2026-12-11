@@ -8,7 +8,7 @@ import tempfile
 import urllib.error
 import urllib.request
 
-from generate_report import generate_benchmarks_md
+from generate_report import generate_report
 
 
 DEFAULT_REPO_URL = "https://raw.githubusercontent.com/Oppaya0/78638172381/main/hall_of_fame.json"
@@ -148,16 +148,44 @@ def _atomic_write(path, text):
 def write_preset_header(preset, tiers, output_dir="."):
     blocks = [HEADER_PREAMBLE]
     tier_order = {"Ultra-Fast": 0, "Balanced": 1, "High-Prec": 2}
-    for tier, entry in sorted(
-        tiers.items(),
-        key=lambda item: (tier_order.get(item[0].split(" ", 1)[0], 3), item[0]),
-    ):
+    best_by_tier = {}
+    for tier, entry in tiers.items():
+        if not isinstance(tier, str) or not isinstance(entry, dict):
+            continue
         cpp = entry.get("cpp") if isinstance(entry, dict) else None
-        if isinstance(cpp, str) and cpp.strip():
-            blocks.append(f"// {tier}\n{cpp.rstrip().replace('-0f', '-0.0f')}\n")
+        if not isinstance(cpp, str) or not cpp.strip():
+            continue
+        canonical_tier = tier.split(" [", 1)[0]
+        family = next(
+            (label for label in tier_order if canonical_tier.startswith(label)),
+            canonical_tier,
+        )
+        current = best_by_tier.get(family)
+        score = _score(entry)
+        if score is None:
+            continue
+        if current is None or score < current[0]:
+            best_by_tier[family] = (score, canonical_tier, entry)
 
-    if len(blocks) == 1:
+    if not best_by_tier:
         return False
+
+    for _, tier, entry in sorted(
+        best_by_tier.values(),
+        key=lambda item: (tier_order.get(item[1].split(" ", 1)[0], 3), item[1]),
+    ):
+        unit = entry.get("unit", "%" if preset in {"fast_exp", "fast_gelu", "fast_silu", "fast_rsqrt", "fast_sigmoid"} else "abs")
+        mean_label = "Mean Err" if unit == "%" else "Mean"
+        max_label = "Max Err" if unit == "%" else "Max"
+        unit_suffix = "%" if unit == "%" else " abs"
+        comment = (
+            f"// {tier} | Cycles: {float(entry['cyc']):.17g} | "
+            f"{mean_label}: {float(entry['mean']):.17g}{unit_suffix} | "
+            f"{max_label}: {float(entry['max']):.17g}{unit_suffix}"
+        )
+        blocks.append(
+            f"{comment}\n{entry['cpp'].rstrip().replace('-0f', '-0.0f')}\n"
+        )
 
     output_path = os.path.join(output_dir, f"{preset}_kernels.hpp")
     _atomic_write(output_path, "\n".join(blocks))
@@ -207,5 +235,5 @@ def sync_from_github(
                 merged[preset],
                 os.path.join(output_dir, "hpp"),
             )
-    generate_benchmarks_md(hof_path=hof_path)
+    generate_report(hof_path=hof_path)
     return merged

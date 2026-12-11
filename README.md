@@ -1,0 +1,46 @@
+# Fast-Math & Physics Kernel Crafter
+
+Benchmark results are generated from the local Hall of Fame.
+
+<!-- BENCHMARKS_START -->
+## Benchmark results — generated 2026-12-11T01:53:49Z
+
+**Target:** AMD Ryzen 5 7600X / Zen 4 Native AVX-512. Cycles are the optimizer's instruction-cost estimates, not measured hardware cycle counters.
+
+### Hall of Fame
+
+| Preset | Best tier | Cycles (optimizer estimate) | Mean error | Max error | Composite score |
+| --- | --- | ---: | ---: | ---: | ---: |
+| fast_exp | High-Prec | 12.5 | 2.8775% | 14.16725% | 5.6999375 |
+| fast_gelu | Ultra-Fast | 0.5 | 52.42397% | 100.0% | 64.3179775 |
+| fast_silu | Balanced | 12.0 | 51.18433% | 171.9677% | 81.38017250000001 |
+| fast_rsqrt | Ultra-Fast | 3.5 | 1.6838204921503366% | 3.0437597703051287% | 2.023805311689035 |
+| fast_sigmoid | Balanced | 7.0 | 34.82156% | 100.0% | 51.11617 |
+| fast_atan2 | High-Prec | 17.0 | 0.00087 abs | 0.00288 abs | 0.0013725 |
+| fast_hypot | Balanced | 10.5 | 0.02858725224225223 abs | 0.08063507080078125 abs | 0.04159920688188448 |
+| fast_pow | Balanced | 11.5 | 0.77702 abs | 64.85748 abs | 16.797134999999997 |
+
+Composite score = `0.75 × mean error + 0.25 × max error`; lower is better. Errors retain the unit reported by the benchmark.
+
+### Open-source reference comparisons
+
+| Preset | Current cycles (optimizer estimate) | Current mean error | Current max error | Free reference and published result | Source |
+| --- | ---: | ---: | ---: | --- | --- |
+| fast_atan2 | 17.0 | 0.00087 abs | 0.00288 abs | CodeReview SE AVX approximation: about 0.0002 rad maximum absolute error; author reports under 0.1 degree | [CodeReview SE](https://codereview.stackexchange.com/questions/174617/avx-assembly-for-fast-atan2-approximation) |
+| fast_atan2 | 17.0 | 0.00087 abs | 0.00288 abs | mazzo.li vectorized atan2 auto_1: 0.000109283 degree maximum error; 8.29 cycles per element on Xeon W-2145 | [mazzo.li](https://mazzo.li/posts/vectorized-atan2.html) |
+| fast_hypot | 10.5 | 0.02858725224225223 abs | 0.08063507080078125 abs | Alpha-Max-Plus-Beta-Min: 2.41% mean and 3.96% maximum relative error for the optimum alpha/beta coefficients | [Alpha-max-plus-beta-min algorithm](https://en.wikipedia.org/wiki/Alpha_max_plus_beta_min_algorithm) |
+| fast_pow | 11.5 | 0.77702 abs | 64.85748 abs | PJRC bit-hack: 4% to 8% error (legacy local claim; underlying PJRC source was not verified) | Legacy report entry; no matching PJRC source was verified |
+| fast_pow | 11.5 | 0.77702 abs | 64.85748 abs | HXA7241 table approximation: mean error below 0.01%; maximum error below 0.02%; 8 KiB table at precision 11 | [HXA7241 source](https://github.com/hxa7241/powfast/blob/master/fast-pow-adjustable_hxa7241_2007.html) |
+| fast_rsqrt | 3.5 | 1.6838204921503366% | 3.0437597703051287% | `_mm512_rsqrt14_ps` plus one Newton–Raphson step: initial intrinsic error below 0.006103515625%; ideal-arithmetic NR residual below 5.588049134520255e-7%; floating-point rounding is excluded | [VRSQRT14PS instruction reference](https://www.felixcloutier.com/x86/vrsqrt14ps) |
+| fast_rsqrt | 3.5 | 1.6838204921503366% | 3.0437597703051287% | Local Quake-Plus fast_rsqrt kernel: 0.043% error at 9 optimizer cycles (legacy code comment; not an `_mm512_rsqrt14_ps` measurement) | [Local benchmark notes](benchmark_py.py) |
+| fast_exp | 12.5 | 2.8775% | 14.16725% | Fifth-order minimax polynomial: 0.001 to 0.002 absolute error (existing project reference claim) | Legacy report entry; coefficients and test domain were not recorded |
+| fast_gelu | 0.5 | 52.42397% | 100.0% | Fifth-order minimax polynomial: 0.001 to 0.002 absolute error (existing project reference claim) | Legacy report entry; coefficients and test domain were not recorded |
+| fast_silu | 12.0 | 51.18433% | 171.9677% | Fifth-order minimax polynomial: 0.001 to 0.002 absolute error (existing project reference claim) | Legacy report entry; coefficients and test domain were not recorded |
+| fast_sigmoid | 7.0 | 34.82156% | 100.0% | Fifth-order minimax polynomial: 0.001 to 0.002 absolute error (existing project reference claim) | Legacy report entry; coefficients and test domain were not recorded |
+| fast_exp | 12.5 | 2.8775% | 14.16725% | SLEEF single-precision math: up to 1 ULP maximum error for supported accurate functions; no per-function cycle figure quoted here | [SLEEF accuracy and benchmark documentation](https://sleef.org/) |
+| fast_gelu | 0.5 | 52.42397% | 100.0% | SLEEF single-precision math: up to 1 ULP maximum error for supported accurate functions; no per-function cycle figure quoted here | [SLEEF accuracy and benchmark documentation](https://sleef.org/) |
+| fast_silu | 12.0 | 51.18433% | 171.9677% | SLEEF single-precision math: up to 1 ULP maximum error for supported accurate functions; no per-function cycle figure quoted here | [SLEEF accuracy and benchmark documentation](https://sleef.org/) |
+| fast_sigmoid | 7.0 | 34.82156% | 100.0% | SLEEF single-precision math: up to 1 ULP maximum error for supported accurate functions; no per-function cycle figure quoted here | [SLEEF accuracy and benchmark documentation](https://sleef.org/) |
+
+Reference figures retain their original domain and measurement qualifiers; published cycle counts are included only where the cited source reports them. The 4% to 8% PJRC claim and the fifth-order minimax ranges are legacy report entries without verified source coefficients or test domains. The rsqrt Newton–Raphson bound is for ideal arithmetic and excludes floating-point rounding. SLEEF's published accuracy bounds apply to supported accurate-function variants, and its benchmark documentation uses a separate Intel Core i7-6700 setup.
+<!-- BENCHMARKS_END -->
