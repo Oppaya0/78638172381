@@ -1,5 +1,6 @@
 import os
 import json
+import ctypes
 import numpy as np
 from numba import njit
 from scipy.optimize import minimize
@@ -13,6 +14,27 @@ from scripts.sync_hof import _record_score, write_preset_header
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 HOF_FILE = PROJECT_ROOT / "hall_of_fame.json"
 INCLUDE_DIR = PROJECT_ROOT / "include"
+DLL_FILE = PROJECT_ROOT / "src" / "vm_engine.dll"
+
+_VM_DLL = None
+if DLL_FILE.exists():
+    try:
+        _VM_DLL = ctypes.CDLL(str(DLL_FILE))
+        _VM_DLL.eval_batch.argtypes = [
+            ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.POINTER(ctypes.c_float),
+            ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
+            ctypes.c_int, ctypes.c_int,
+        ]
+        _VM_DLL.eval_batch.restype = ctypes.c_int
+        _VM_DLL.run_exam.argtypes = [
+            ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.POINTER(ctypes.c_float),
+            ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
+            ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_double),
+        ]
+        _VM_DLL.run_exam.restype = None
+    except OSError:
+        _VM_DLL = None
 
 
 @njit(fastmath=False)
@@ -57,15 +79,54 @@ def _build_dense_grid(n_pts=32768):
         y = np.zeros_like(x, dtype=np.float32)
     values = target_function(x, y)
     z = np.stack((values[0].astype(np.float32), values[1].astype(np.float32))) if IS_PAIR else values.astype(np.float32)
-    return x, y, z
+    return np.ascontiguousarray(x), np.ascontiguousarray(y), np.ascontiguousarray(z)
 
 
 def _eval_vec(prog, consts, X, Y):
+    if _VM_DLL is not None:
+        n = X.shape[0]
+        p_c = np.ascontiguousarray(prog, dtype=np.int32)
+        c_c = np.ascontiguousarray(consts, dtype=np.float32)
+        out = np.empty((2, n), dtype=np.float32) if IS_PAIR else np.empty(n, dtype=np.float32)
+        ok = _VM_DLL.eval_batch(
+            p_c.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)),
+            p_c.shape[0],
+            c_c.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            X.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            Y.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            out.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            n,
+            1 if IS_PAIR else 0,
+        )
+        return out if ok else None
     if IS_PAIR:
         out = _eval_vec_pair_jit(prog, consts, X, Y)
         return None if np.isnan(out[0, 0]) else out
     out = _eval_vec_single_jit(prog, consts, X, Y)
     return None if np.isnan(out[0]) else out
+
+
+def _run_exam_fast(prog, consts, X_val, Y_val, Z_val):
+    if _VM_DLL is not None:
+        p_c = np.ascontiguousarray(prog, dtype=np.int32)
+        c_c = np.ascontiguousarray(consts, dtype=np.float32)
+        me = ctypes.c_double(0.0)
+        mxe = ctypes.c_double(0.0)
+        _VM_DLL.run_exam(
+            p_c.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)),
+            p_c.shape[0],
+            c_c.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            X_val.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            Y_val.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            Z_val.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            X_val.shape[0],
+            1 if IS_PAIR else 0,
+            1 if USE_ABS_ERROR else 0,
+            ctypes.byref(me),
+            ctypes.byref(mxe),
+        )
+        return float(me.value), float(mxe.value)
+    return run_million_exam(prog, consts, X_val, Y_val, Z_val)
 
 
 def _normalize_prog_shape(raw_prog) -> np.ndarray:
@@ -79,8 +140,6 @@ def _normalize_prog_shape(raw_prog) -> np.ndarray:
         padded[:arr.shape[0]] = arr
         return padded
     return arr[:PROG_LEN].copy()
-
-
 def polish_minimax_irls(prog: np.ndarray, init_consts: np.ndarray, X, Y, Z_true, iters=8):
     used = set()
     for i in range(prog.shape[0]):
@@ -157,7 +216,8 @@ def run_remez_pass():
         return
 
     grid_pts = 32768 if (USE_LOG_GRID or IS_2D) else 8192
-    print(f"[*] Запуск минимаксной доводки Чебышёва/IRLS для {PRESET_NAME} ({grid_pts} точек)...")
+    backend = "C++ AVX-512 DLL" if _VM_DLL is not None else "Numba JIT"
+    print(f"[*] Запуск минимаксной доводки Чебышёва/IRLS для {PRESET_NAME} ({grid_pts} точек, {backend})...")
     X_d, Y_d, Z_d = _build_dense_grid(grid_pts)
     rng = np.random.default_rng(42)
     if not IS_2D and USE_LOG_GRID and X_MIN > 0:
@@ -169,6 +229,9 @@ def run_remez_pass():
     Y_val = rng.uniform(Y_MIN, Y_MAX, 1_000_000).astype(np.float32) if IS_2D else np.zeros(1_000_000, dtype=np.float32)
     values = target_function(X_val, Y_val)
     Z_val = np.stack((values[0].astype(np.float32), values[1].astype(np.float32))) if IS_PAIR else values.astype(np.float32)
+    X_val = np.ascontiguousarray(X_val)
+    Y_val = np.ascontiguousarray(Y_val)
+    Z_val = np.ascontiguousarray(Z_val)
 
     unit = "abs" if USE_ABS_ERROR else "%"
     updated = False
@@ -179,7 +242,7 @@ def run_remez_pass():
         prog = _normalize_prog_shape(t_data["prog"])
         consts = np.array(t_data["consts"], dtype=np.float32)
         new_c = polish_minimax_irls(prog, consts, X_d, Y_d, Z_d)
-        me, mxe = run_million_exam(prog, new_c, X_val, Y_val, Z_val)
+        me, mxe = _run_exam_fast(prog, new_c, X_val, Y_val, Z_val)
         candidate = dict(t_data, mean=me, max=mxe)
         if (
             not np.isfinite(me)
@@ -213,4 +276,3 @@ def run_remez_pass():
 
 if __name__ == "__main__":
     run_remez_pass()
-

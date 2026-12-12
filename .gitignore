@@ -10,3 +10,4 @@ results/
 *.temp
 test_*.py
 *_test.py
+src/*.dll
