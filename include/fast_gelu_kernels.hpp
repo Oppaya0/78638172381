@@ -97,26 +97,26 @@ inline __m512 fast_gelu_tier1_avx512(__m512 x) noexcept {
 }
 #endif
 
-// Balanced (6..12 тактов) | Cycles: 11.5 | Mean: 0.016145618622136419 abs | Max: 0.072058838763950916 abs
+// Balanced (6..12 тактов) | Cycles: 11.5 | Mean: 0.0083617170305087529 abs | Max: 0.022195219993591309 abs
 inline float fast_gelu_tier2_scalar(float x) noexcept {
     float r0 = x;
-    float r5 = 0.0f;
     float r1 = 0.0f;
     float r2 = 0.0f;
     float r3 = 0.0f;
-    const float c0 = -1.41270244f; // 0xbfb4d36f
-    const float c1 = -0.880639255f; // 0xbf617193
-    const float c3 = 0.206319943f; // 0x3e534589
-    const float c4 = 5.39258735e-08f; // 0x33679c20
-    r1 = c3 * c4;
-    r2 = x * x + c0;
-    r3 = r2 + r2;
-    r2 = r3 * c3 + c4;
-    r0 = std::fmax(r1, r0);
-    r3 = r3 * r2 + r5;
-    r2 = r3 * c1 + c0;
-    { const float _d = std::fabs(r2) < 1.0e-30f ? std::copysign(1.0e-30f, r2) : r2; r2 = 1.0f / _d; }
-    r0 = c3 * r2 + r0;
+    const float c0 = -2.51700163f; // 0xc021168e
+    const float c1 = -1.19189751f; // 0xbf989019
+    const float c2 = -2.99381328f; // 0xc03f9aa3
+    const float c5 = 0.997752786f; // 0x3f7f6cba
+    r1 = x * c0;
+    r1 = std::nearbyint(r1);
+    r2 = x * c2;
+    r2 = r1 * c1 + r2;
+    r3 = std::fabs(r2);
+    r3 = r2 * r3 + c5;
+    r2 = std::ldexp(r3, static_cast<int>(r1));
+    r2 = c5 + r2;
+    { const float _d = std::fabs(r2) < 1.0e-30f ? std::copysign(1.0e-30f, r2) : r2; r0 = 1.0f / _d; }
+    r0 = x * r0;
 #ifdef FASTMATH_SAFE_CLAMP
     // Clamp exponent-all-ones return values to signed max finite.
     {
@@ -133,24 +133,24 @@ inline float fast_gelu_tier2_scalar(float x) noexcept {
 #if defined(__AVX2__)
 inline __m256 fast_gelu_tier2_avx2(__m256 x) noexcept {
     __m256 r0 = x;
-    __m256 r5 = _mm256_setzero_ps();
     __m256 r1 = _mm256_setzero_ps();
     __m256 r2 = _mm256_setzero_ps();
     __m256 r3 = _mm256_setzero_ps();
-    const __m256 c0 = _mm256_set1_ps(-1.41270244f);
-    const __m256 c1 = _mm256_set1_ps(-0.880639255f);
-    const __m256 c3 = _mm256_set1_ps(0.206319943f);
-    const __m256 c4 = _mm256_set1_ps(5.39258735e-08f);
+    const __m256 c0 = _mm256_set1_ps(-2.51700163f);
+    const __m256 c1 = _mm256_set1_ps(-1.19189751f);
+    const __m256 c2 = _mm256_set1_ps(-2.99381328f);
+    const __m256 c5 = _mm256_set1_ps(0.997752786f);
     const __m256 two = _mm256_set1_ps(2.0f);
-    r1 = _mm256_mul_ps(c3, c4);
-    r2 = _mm256_fmadd_ps(x, x, c0);
-    r3 = _mm256_add_ps(r2, r2);
-    r2 = _mm256_fmadd_ps(r3, c3, c4);
-    r0 = _mm256_max_ps(r1, r0);
-    r3 = _mm256_fmadd_ps(r3, r2, r5);
-    r2 = _mm256_fmadd_ps(r3, c1, c0);
-    { const __m256 _eps = _mm256_set1_ps(1.0e-30f); const __m256 _sign = _mm256_and_ps(r2, _mm256_set1_ps(-0.0f)); const __m256 _abs = _mm256_andnot_ps(_mm256_set1_ps(-0.0f), r2); const __m256 _d = _mm256_or_ps(_mm256_max_ps(_abs, _eps), _sign); auto _e = _mm256_rcp_ps(_d); r2 = _mm256_mul_ps(_e, _mm256_fnmadd_ps(_d, _e, two)); }
-    r0 = _mm256_fmadd_ps(c3, r2, r0);
+    r1 = _mm256_mul_ps(x, c0);
+    r1 = _mm256_round_ps(r1, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
+    r2 = _mm256_mul_ps(x, c2);
+    r2 = _mm256_fmadd_ps(r1, c1, r2);
+    r3 = _mm256_andnot_ps(_mm256_set1_ps(-0.0f), r2);
+    r3 = _mm256_fmadd_ps(r2, r3, c5);
+    { auto _k = _mm256_min_epi32(_mm256_max_epi32(_mm256_cvttps_epi32(r1), _mm256_set1_epi32(-149)), _mm256_set1_epi32(127)); auto _normal = _mm256_cmpgt_epi32(_k, _mm256_set1_epi32(-127)); auto _normal_bits = _mm256_slli_epi32(_mm256_add_epi32(_k, _mm256_set1_epi32(127)), 23); auto _sub_bits = _mm256_sllv_epi32(_mm256_set1_epi32(1), _mm256_add_epi32(_k, _mm256_set1_epi32(149))); auto _scale_bits = _mm256_blendv_epi8(_sub_bits, _normal_bits, _normal); r2 = _mm256_mul_ps(r3, _mm256_castsi256_ps(_scale_bits)); }
+    r2 = _mm256_add_ps(c5, r2);
+    { const __m256 _eps = _mm256_set1_ps(1.0e-30f); const __m256 _sign = _mm256_and_ps(r2, _mm256_set1_ps(-0.0f)); const __m256 _abs = _mm256_andnot_ps(_mm256_set1_ps(-0.0f), r2); const __m256 _d = _mm256_or_ps(_mm256_max_ps(_abs, _eps), _sign); auto _e = _mm256_rcp_ps(_d); r0 = _mm256_mul_ps(_e, _mm256_fnmadd_ps(_d, _e, two)); }
+    r0 = _mm256_mul_ps(x, r0);
 #ifdef FASTMATH_SAFE_CLAMP
     // Clamp exponent-all-ones return values to signed max finite.
     {
@@ -168,24 +168,24 @@ inline __m256 fast_gelu_tier2_avx2(__m256 x) noexcept {
 #if defined(__AVX512F__)
 inline __m512 fast_gelu_tier2_avx512(__m512 x) noexcept {
     __m512 r0 = x;
-    __m512 r5 = _mm512_setzero_ps();
     __m512 r1 = _mm512_setzero_ps();
     __m512 r2 = _mm512_setzero_ps();
     __m512 r3 = _mm512_setzero_ps();
-    const __m512 c0 = _mm512_set1_ps(-1.41270244f);
-    const __m512 c1 = _mm512_set1_ps(-0.880639255f);
-    const __m512 c3 = _mm512_set1_ps(0.206319943f);
-    const __m512 c4 = _mm512_set1_ps(5.39258735e-08f);
+    const __m512 c0 = _mm512_set1_ps(-2.51700163f);
+    const __m512 c1 = _mm512_set1_ps(-1.19189751f);
+    const __m512 c2 = _mm512_set1_ps(-2.99381328f);
+    const __m512 c5 = _mm512_set1_ps(0.997752786f);
     const __m512 two = _mm512_set1_ps(2.0f);
-    r1 = _mm512_mul_ps(c3, c4);
-    r2 = _mm512_fmadd_ps(x, x, c0);
-    r3 = _mm512_add_ps(r2, r2);
-    r2 = _mm512_fmadd_ps(r3, c3, c4);
-    r0 = _mm512_max_ps(r1, r0);
-    r3 = _mm512_fmadd_ps(r3, r2, r5);
-    r2 = _mm512_fmadd_ps(r3, c1, c0);
-    { const __m512 _eps = _mm512_set1_ps(1.0e-30f); const __m512 _sign = _mm512_and_ps(r2, _mm512_set1_ps(-0.0f)); const __m512 _abs = _mm512_andnot_ps(_mm512_set1_ps(-0.0f), r2); const __m512 _d = _mm512_or_ps(_mm512_max_ps(_abs, _eps), _sign); auto _e = _mm512_rcp14_ps(_d); r2 = _mm512_mul_ps(_e, _mm512_fnmadd_ps(_d, _e, two)); }
-    r0 = _mm512_fmadd_ps(c3, r2, r0);
+    r1 = _mm512_mul_ps(x, c0);
+    r1 = _mm512_roundscale_ps(r1, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
+    r2 = _mm512_mul_ps(x, c2);
+    r2 = _mm512_fmadd_ps(r1, c1, r2);
+    r3 = _mm512_andnot_ps(_mm512_set1_ps(-0.0f), r2);
+    r3 = _mm512_fmadd_ps(r2, r3, c5);
+    { auto _k = _mm512_min_epi32(_mm512_max_epi32(_mm512_cvttps_epi32(r1), _mm512_set1_epi32(-149)), _mm512_set1_epi32(127)); auto _normal = _mm512_cmp_epi32_mask(_k, _mm512_set1_epi32(-127), _MM_CMPINT_GT); auto _normal_bits = _mm512_slli_epi32(_mm512_add_epi32(_k, _mm512_set1_epi32(127)), 23); auto _sub_bits = _mm512_sllv_epi32(_mm512_set1_epi32(1), _mm512_add_epi32(_k, _mm512_set1_epi32(149))); auto _scale_bits = _mm512_mask_blend_epi32(_normal, _sub_bits, _normal_bits); r2 = _mm512_mul_ps(r3, _mm512_castsi512_ps(_scale_bits)); }
+    r2 = _mm512_add_ps(c5, r2);
+    { const __m512 _eps = _mm512_set1_ps(1.0e-30f); const __m512 _sign = _mm512_and_ps(r2, _mm512_set1_ps(-0.0f)); const __m512 _abs = _mm512_andnot_ps(_mm512_set1_ps(-0.0f), r2); const __m512 _d = _mm512_or_ps(_mm512_max_ps(_abs, _eps), _sign); auto _e = _mm512_rcp14_ps(_d); r0 = _mm512_mul_ps(_e, _mm512_fnmadd_ps(_d, _e, two)); }
+    r0 = _mm512_mul_ps(x, r0);
 #ifdef FASTMATH_SAFE_CLAMP
     // Clamp exponent-all-ones return values to signed max finite.
     {
@@ -200,29 +200,29 @@ inline __m512 fast_gelu_tier2_avx512(__m512 x) noexcept {
 }
 #endif
 
-// High-Prec (12..22 тактов) | Cycles: 13 | Mean: 0.019329754622619048 abs | Max: 0.068162900367497059 abs
+// High-Prec (12..22 тактов) | Cycles: 15 | Mean: 0.0037727002665288258 abs | Max: 0.018821239471435547 abs
 inline float fast_gelu_tier3_scalar(float x) noexcept {
     float r0 = x;
     float r5 = 0.0f;
     float r1 = 0.0f;
     float r2 = 0.0f;
     float r3 = 0.0f;
-    const float c0 = -4.0063839f; // 0xc080344c
-    const float c1 = -3.26281714f; // 0xc050d1ff
-    const float c3 = -2.44709134f; // 0xc01c9d25
-    const float c4 = -0.0133323027f; // 0xbc5a6fbb
-    const float c5 = 1.75051825e+13f; // 0x557ebbe3
+    const float c0 = -2.86876512f; // 0xc03799d9
+    const float c1 = -0.716259599f; // 0xbf375cca
+    const float c2 = -1.68310308f; // 0xbfd76fec
+    const float c3 = 0.0509118102f; // 0x3d5088e7
+    const float c5 = 0.999839604f; // 0x3f7ff57d
+    r1 = x * c0;
+    r1 = std::nearbyint(r1);
+    r2 = x * c2 + c3;
+    r2 = r1 * c1 + r2;
+    r3 = r1 * c3 + c3;
+    r3 = x * r3 + c5;
+    r3 = r2 * r3 + c5;
+    r2 = std::ldexp(r3, static_cast<int>(r1));
+    r2 = c5 * r2 + c5;
+    { const float _d = std::fabs(r2) < 1.0e-30f ? std::copysign(1.0e-30f, r2) : r2; r0 = 1.0f / _d; }
     r0 = x * r0;
-    r3 = c0 + r0;
-    r0 = r0 + r5;
-    r0 = r0 * r3 + r3;
-    r1 = std::fmax(x, r5);
-    r3 = r0 * c4 + c0;
-    r2 = std::fmin(r0, c3);
-    r3 = c1 * r2 + r3;
-    r0 = r2 * c4 + r1;
-    r2 = c4 * r1 + r3;
-    r0 = r2 * c4 + r0;
 #ifdef FASTMATH_SAFE_CLAMP
     // Clamp exponent-all-ones return values to signed max finite.
     {
@@ -243,22 +243,23 @@ inline __m256 fast_gelu_tier3_avx2(__m256 x) noexcept {
     __m256 r1 = _mm256_setzero_ps();
     __m256 r2 = _mm256_setzero_ps();
     __m256 r3 = _mm256_setzero_ps();
-    const __m256 c0 = _mm256_set1_ps(-4.0063839f);
-    const __m256 c1 = _mm256_set1_ps(-3.26281714f);
-    const __m256 c3 = _mm256_set1_ps(-2.44709134f);
-    const __m256 c4 = _mm256_set1_ps(-0.0133323027f);
-    const __m256 c5 = _mm256_set1_ps(1.75051825e+13f);
+    const __m256 c0 = _mm256_set1_ps(-2.86876512f);
+    const __m256 c1 = _mm256_set1_ps(-0.716259599f);
+    const __m256 c2 = _mm256_set1_ps(-1.68310308f);
+    const __m256 c3 = _mm256_set1_ps(0.0509118102f);
+    const __m256 c5 = _mm256_set1_ps(0.999839604f);
+    const __m256 two = _mm256_set1_ps(2.0f);
+    r1 = _mm256_mul_ps(x, c0);
+    r1 = _mm256_round_ps(r1, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
+    r2 = _mm256_fmadd_ps(x, c2, c3);
+    r2 = _mm256_fmadd_ps(r1, c1, r2);
+    r3 = _mm256_fmadd_ps(r1, c3, c3);
+    r3 = _mm256_fmadd_ps(x, r3, c5);
+    r3 = _mm256_fmadd_ps(r2, r3, c5);
+    { auto _k = _mm256_min_epi32(_mm256_max_epi32(_mm256_cvttps_epi32(r1), _mm256_set1_epi32(-149)), _mm256_set1_epi32(127)); auto _normal = _mm256_cmpgt_epi32(_k, _mm256_set1_epi32(-127)); auto _normal_bits = _mm256_slli_epi32(_mm256_add_epi32(_k, _mm256_set1_epi32(127)), 23); auto _sub_bits = _mm256_sllv_epi32(_mm256_set1_epi32(1), _mm256_add_epi32(_k, _mm256_set1_epi32(149))); auto _scale_bits = _mm256_blendv_epi8(_sub_bits, _normal_bits, _normal); r2 = _mm256_mul_ps(r3, _mm256_castsi256_ps(_scale_bits)); }
+    r2 = _mm256_fmadd_ps(c5, r2, c5);
+    { const __m256 _eps = _mm256_set1_ps(1.0e-30f); const __m256 _sign = _mm256_and_ps(r2, _mm256_set1_ps(-0.0f)); const __m256 _abs = _mm256_andnot_ps(_mm256_set1_ps(-0.0f), r2); const __m256 _d = _mm256_or_ps(_mm256_max_ps(_abs, _eps), _sign); auto _e = _mm256_rcp_ps(_d); r0 = _mm256_mul_ps(_e, _mm256_fnmadd_ps(_d, _e, two)); }
     r0 = _mm256_mul_ps(x, r0);
-    r3 = _mm256_add_ps(c0, r0);
-    r0 = _mm256_add_ps(r0, r5);
-    r0 = _mm256_fmadd_ps(r0, r3, r3);
-    r1 = _mm256_max_ps(x, r5);
-    r3 = _mm256_fmadd_ps(r0, c4, c0);
-    r2 = _mm256_min_ps(r0, c3);
-    r3 = _mm256_fmadd_ps(c1, r2, r3);
-    r0 = _mm256_fmadd_ps(r2, c4, r1);
-    r2 = _mm256_fmadd_ps(c4, r1, r3);
-    r0 = _mm256_fmadd_ps(r2, c4, r0);
 #ifdef FASTMATH_SAFE_CLAMP
     // Clamp exponent-all-ones return values to signed max finite.
     {
@@ -280,22 +281,23 @@ inline __m512 fast_gelu_tier3_avx512(__m512 x) noexcept {
     __m512 r1 = _mm512_setzero_ps();
     __m512 r2 = _mm512_setzero_ps();
     __m512 r3 = _mm512_setzero_ps();
-    const __m512 c0 = _mm512_set1_ps(-4.0063839f);
-    const __m512 c1 = _mm512_set1_ps(-3.26281714f);
-    const __m512 c3 = _mm512_set1_ps(-2.44709134f);
-    const __m512 c4 = _mm512_set1_ps(-0.0133323027f);
-    const __m512 c5 = _mm512_set1_ps(1.75051825e+13f);
+    const __m512 c0 = _mm512_set1_ps(-2.86876512f);
+    const __m512 c1 = _mm512_set1_ps(-0.716259599f);
+    const __m512 c2 = _mm512_set1_ps(-1.68310308f);
+    const __m512 c3 = _mm512_set1_ps(0.0509118102f);
+    const __m512 c5 = _mm512_set1_ps(0.999839604f);
+    const __m512 two = _mm512_set1_ps(2.0f);
+    r1 = _mm512_mul_ps(x, c0);
+    r1 = _mm512_roundscale_ps(r1, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
+    r2 = _mm512_fmadd_ps(x, c2, c3);
+    r2 = _mm512_fmadd_ps(r1, c1, r2);
+    r3 = _mm512_fmadd_ps(r1, c3, c3);
+    r3 = _mm512_fmadd_ps(x, r3, c5);
+    r3 = _mm512_fmadd_ps(r2, r3, c5);
+    { auto _k = _mm512_min_epi32(_mm512_max_epi32(_mm512_cvttps_epi32(r1), _mm512_set1_epi32(-149)), _mm512_set1_epi32(127)); auto _normal = _mm512_cmp_epi32_mask(_k, _mm512_set1_epi32(-127), _MM_CMPINT_GT); auto _normal_bits = _mm512_slli_epi32(_mm512_add_epi32(_k, _mm512_set1_epi32(127)), 23); auto _sub_bits = _mm512_sllv_epi32(_mm512_set1_epi32(1), _mm512_add_epi32(_k, _mm512_set1_epi32(149))); auto _scale_bits = _mm512_mask_blend_epi32(_normal, _sub_bits, _normal_bits); r2 = _mm512_mul_ps(r3, _mm512_castsi512_ps(_scale_bits)); }
+    r2 = _mm512_fmadd_ps(c5, r2, c5);
+    { const __m512 _eps = _mm512_set1_ps(1.0e-30f); const __m512 _sign = _mm512_and_ps(r2, _mm512_set1_ps(-0.0f)); const __m512 _abs = _mm512_andnot_ps(_mm512_set1_ps(-0.0f), r2); const __m512 _d = _mm512_or_ps(_mm512_max_ps(_abs, _eps), _sign); auto _e = _mm512_rcp14_ps(_d); r0 = _mm512_mul_ps(_e, _mm512_fnmadd_ps(_d, _e, two)); }
     r0 = _mm512_mul_ps(x, r0);
-    r3 = _mm512_add_ps(c0, r0);
-    r0 = _mm512_add_ps(r0, r5);
-    r0 = _mm512_fmadd_ps(r0, r3, r3);
-    r1 = _mm512_max_ps(x, r5);
-    r3 = _mm512_fmadd_ps(r0, c4, c0);
-    r2 = _mm512_min_ps(r0, c3);
-    r3 = _mm512_fmadd_ps(c1, r2, r3);
-    r0 = _mm512_fmadd_ps(r2, c4, r1);
-    r2 = _mm512_fmadd_ps(c4, r1, r3);
-    r0 = _mm512_fmadd_ps(r2, c4, r0);
 #ifdef FASTMATH_SAFE_CLAMP
     // Clamp exponent-all-ones return values to signed max finite.
     {

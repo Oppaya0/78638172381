@@ -152,9 +152,11 @@ elif ACTIVE_PRESET == "fast_erf":
 elif ACTIVE_PRESET == "fast_bessel_j0":
     PRESET_NAME = "fast_bessel_j0"
     X_MIN, X_MAX = 0.0, 15.0
+    ALLOW_BIT_OPS = True
     def target_function(x, y): return j0(x)
 
 PROG_LEN = 26 if ACTIVE_PRESET == "fast_pow" else (
+    18 if ACTIVE_PRESET == "fast_bessel_j0" else
     15 if ACTIVE_PRESET == "fast_gravity_falloff" else
     (13 if ACTIVE_PRESET == "fast_exp" else (18 if IS_2D else 12))
 )

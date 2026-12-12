@@ -13,7 +13,7 @@ from src.config import (
 )
 from src.isa import (
     OP_NOP, OP_ADD, OP_SUB, OP_MUL, OP_FMA, OP_RCP, OP_ABS,
-    OP_BIT_MAGIC, OP_SEL_LT, OP_LDEXP, OP_ROUND_INT
+    OP_BIT_MAGIC, OP_SEL_LT, OP_LDEXP, OP_ROUND_INT, OP_SINCOS
 )
 from src.vm_core import evaluate_individual, evolve_islands_step, run_million_exam, seed_2d_skeleton, seed_preset_skeleton
 from src.optimizer import eliminate_dead_code, polish_constants
@@ -36,6 +36,7 @@ NEW_PRESETS = (
     "fast_smoothstep_hermite",
     "fast_quat_slerp_approx",
     "fast_gravity_falloff",
+    "fast_bessel_j0",
 )
 
 
@@ -89,29 +90,49 @@ def _seed_new_preset(prog, consts):
             emit(13, OP_MUL, 1, 0, 0)
             emit(14, OP_MUL, 0, 1, 0)
     elif PRESET_NAME == "fast_gelu":
-        # GELU(x) ~= 0.5 * x * (1 + sign(x) * (1 - exp(-1.59576912*|x| - 0.08943*|x|^2)))
-        consts[0] = np.float32(-1.59576912)
-        consts[1] = np.float32(-0.08943000)
-        consts[2] = np.float32(1.44269504)    # log2(e)
-        consts[3] = np.float32(0.69314718)    # ln(2)
+        consts[0] = np.float32(-1.702 * 1.4426950408889634)
+        consts[1] = np.float32(-0.6931471805599453)
+        consts[2] = np.float32(-1.702)
+        consts[3] = np.float32(1.0 / 6.0)
         consts[4] = np.float32(0.5)
         consts[5] = np.float32(1.0)
-        emit(0, OP_ABS, 1, 4)                                   # r1 = |x|
-        emit(1, OP_FMA, 2, 1, NUM_REGS + 1, NUM_REGS)           # r2 = c1*|x| + c0
-        emit(2, OP_MUL, 1, 1, 2)                                # r1 = u = |x|*(c1*|x| + c0)
-        emit(3, OP_MUL, 2, 1, NUM_REGS + 2)                     # r2 = u * log2(e)
-        emit(4, OP_ROUND_INT, 2, 2)                             # r2 = k = round(u * log2(e))
-        emit(5, OP_MUL, 3, 2, NUM_REGS + 3)                     # r3 = k * ln(2)
-        emit(6, OP_SUB, 1, 1, 3)                                # r1 = r = u - k*ln(2)
-        emit(7, OP_FMA, 3, 1, NUM_REGS + 4, NUM_REGS + 5)       # r3 = 0.5*r + 1.0
-        emit(8, OP_FMA, 3, 1, 3, NUM_REGS + 5)                  # r3 = r*(0.5*r + 1.0) + 1.0
-        emit(9, OP_LDEXP, 1, 3, 2)                              # r1 = exp(u)
-        emit(10, OP_SUB, 1, NUM_REGS + 5, 1)                    # r1 = 1 - exp(u)
-        emit(11, OP_SUB, 2, 5, 1)                               # r2 = -(1 - exp(u))
-        emit(12, OP_SEL_LT, 1, 4, 2, 1)                         # r1 = sign(x) * (1 - exp(u))
-        emit(13, OP_ADD, 1, NUM_REGS + 5, 1)                    # r1 = 1 + erf(x/sqrt(2))
-        emit(14, OP_MUL, 0, 4, NUM_REGS + 4)                    # r0 = 0.5 * x
-        emit(15, OP_MUL, 0, 0, 1)                               # r0 = GELU(x)
+        emit(0, OP_MUL, 1, 4, NUM_REGS)
+        emit(1, OP_ROUND_INT, 1, 1)
+        emit(2, OP_MUL, 2, 4, NUM_REGS + 2)
+        emit(3, OP_FMA, 2, 1, NUM_REGS + 1, 2)
+        emit(4, OP_FMA, 3, 2, NUM_REGS + 3, NUM_REGS + 4)
+        emit(5, OP_FMA, 3, 2, 3, NUM_REGS + 5)
+        emit(6, OP_FMA, 3, 2, 3, NUM_REGS + 5)
+        emit(7, OP_LDEXP, 2, 3, 1)
+        emit(8, OP_ADD, 2, NUM_REGS + 5, 2)
+        emit(9, OP_RCP, 0, 2)
+        emit(10, OP_MUL, 0, 4, 0)
+    elif PRESET_NAME == "fast_bessel_j0":
+        consts[0] = np.float32(np.pi / 4.0)
+        consts[1] = np.float32(-0.21027770)
+        consts[2] = np.float32(0.00564376)
+        consts[3] = np.float32(-0.01066859)
+        consts[4] = np.float32(0.00681705)
+        # Fold sqrt(2/pi) into the rsqrt bit-hack seed.
+        consts[5] = np.asarray([0x5F0C422A], dtype=np.uint32).view(np.float32)[0]
+        emit(0, OP_MUL, 2, 4, 4)
+        emit(1, OP_RCP, 3, NUM_REGS)
+        emit(2, OP_MUL, 3, NUM_REGS, 3)
+        emit(3, OP_FMA, 0, 2, NUM_REGS + 2, NUM_REGS + 1)
+        emit(4, OP_FMA, 0, 2, 0, 3)
+        emit(5, OP_FMA, 1, 2, NUM_REGS + 4, NUM_REGS + 3)
+        emit(6, OP_FMA, 1, 2, 1, 3)
+        emit(7, OP_RCP, 1, 1)
+        emit(8, OP_MUL, 2, 0, 1)
+        emit(9, OP_ADD, 3, 3, 3)
+        emit(10, OP_ADD, 3, 3, 3)
+        emit(11, OP_ADD, 3, 3, 3)
+        emit(12, OP_SUB, 3, 4, 3)
+        emit(13, OP_SUB, 0, 4, NUM_REGS)
+        emit(14, OP_SINCOS, 0, 0)
+        emit(15, OP_BIT_MAGIC, 0, 4, NUM_REGS + 5)
+        emit(16, OP_MUL, 0, 0, 1)
+        emit(17, OP_SEL_LT, 0, 3, 2, 0)
     elif PRESET_NAME in ("fast_silu", "fast_sigmoid"):
         # Sigmoid(x) = 1 / (1 + exp(-x)) via range-reduced exp
         consts[0] = np.float32(-1.44269504)
@@ -200,17 +221,20 @@ def _init_population(rng, progs, consts, fitness, X_train, Y_train, Z_train, ske
                 elif PRESET_NAME == "fast_atan2":
                     seed_preset_skeleton(progs[isl, p], consts[isl, p], 5)
                 elif PRESET_NAME == "fast_hypot":
-                    seed_2d_skeleton(progs[isl, p], consts[isl, p], 2 + (p % 2))
+                    seed_2d_skeleton(progs[isl, p], consts[isl, p], 4)
+                elif PRESET_NAME == "fast_pow":
+                    seed_preset_skeleton(
+                        progs[isl, p], consts[isl, p], 4 if p % 2 == 0 else 6
+                    )
                 else:
                     mode = {
                         "fast_sin_cos": 0,
                         "fast_cbrt": 1,
                         "fast_log": 2,
                         "fast_exp": 3,
-                        "fast_pow": 4,
                     }[PRESET_NAME]
                     seed_preset_skeleton(progs[isl, p], consts[isl, p], mode)
-                if PRESET_NAME in ("fast_atan2", "fast_hypot"):
+                if PRESET_NAME == "fast_atan2":
                     consts[isl, p, :3] *= rng.uniform(0.85, 1.15, size=3).astype(np.float32)
             else:
                 ops = rng.integers(1, NUM_OPS, size=PROG_LEN)
@@ -302,25 +326,34 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
         "fast_pow": 4,
         "fast_atan2": 5,
     }
-    if PRESET_NAME in NEW_PRESETS or PRESET_NAME in seed_modes:
-        seed_prog = np.zeros((PROG_LEN, 5), dtype=np.int32)
-        seed_consts = np.zeros(NUM_CONSTS, dtype=np.float32)
-        if PRESET_NAME in NEW_PRESETS:
-            _seed_new_preset(seed_prog, seed_consts)
-        else:
-            seed_preset_skeleton(seed_prog, seed_consts, seed_modes[PRESET_NAME])
-        seed_prog, seed_cycles = eliminate_dead_code(seed_prog)
-        for bucket in buckets.values():
-            if bucket["min"] <= seed_cycles <= bucket["max"]:
-                seed_error = evaluate_individual(seed_prog, seed_consts, X_train, Y_train, Z_train)
-                if seed_error < bucket["err"]:
-                    bucket.update(
-                        err=seed_error,
-                        prog=seed_prog.copy(),
-                        consts=seed_consts.copy(),
-                        cyc=seed_cycles,
+    if PRESET_NAME in NEW_PRESETS or PRESET_NAME in seed_modes or PRESET_NAME == "fast_hypot":
+        seed_modes_to_check = (
+            (4, 6) if PRESET_NAME == "fast_pow"
+            else (seed_modes.get(PRESET_NAME, -1),)
+        )
+        for seed_mode in seed_modes_to_check:
+            seed_prog = np.zeros((PROG_LEN, 5), dtype=np.int32)
+            seed_consts = np.zeros(NUM_CONSTS, dtype=np.float32)
+            if PRESET_NAME == "fast_hypot":
+                seed_2d_skeleton(seed_prog, seed_consts, 4)
+            elif PRESET_NAME in NEW_PRESETS:
+                _seed_new_preset(seed_prog, seed_consts)
+            else:
+                seed_preset_skeleton(seed_prog, seed_consts, seed_mode)
+            seed_prog, seed_cycles = eliminate_dead_code(seed_prog)
+            for bucket in buckets.values():
+                if bucket["min"] <= seed_cycles <= bucket["max"]:
+                    seed_error = evaluate_individual(
+                        seed_prog, seed_consts, X_train, Y_train, Z_train
                     )
-                break
+                    if seed_error < bucket["err"]:
+                        bucket.update(
+                            err=seed_error,
+                            prog=seed_prog.copy(),
+                            consts=seed_consts.copy(),
+                            cyc=seed_cycles,
+                        )
+                    break
     unit = "abs" if USE_ABS_ERROR else "%"
     disp = 1.0 if USE_ABS_ERROR else 100.0
     best_hist, stag_gens = np.min(fitness), 0
