@@ -5,8 +5,8 @@
 #include <cstring>
 #include <immintrin.h>
 
-// Balanced (6..12 тактов) | Cycles: 12 | Mean: 1.3393721210422726e-07 abs | Max: 4.7087669372558594e-06 abs
-inline float fast_exp_decay_scalar(float x) noexcept {
+// Balanced (6..12 тактов) | Cycles: 12 | Mean: 1.3372852630715172e-07 abs | Max: 4.7087669372558594e-06 abs
+inline float fast_exp_decay_tier2_scalar(float x) noexcept {
     float r0 = x;
     float r5 = 0.0f;
     float r1 = 0.0f;
@@ -14,10 +14,10 @@ inline float fast_exp_decay_scalar(float x) noexcept {
     float r3 = 0.0f;
     const float c0 = -1.4220078f; // 0xbfb6045a
     const float c1 = 0.693147957f; // 0x3f317225
-    const float c2 = 0.167480439f; // 0x3e2b7ffe
-    const float c3 = 0.500111341f; // 0x3f00074c
+    const float c2 = 0.167480513f; // 0x3e2b8003
+    const float c3 = 0.500111282f; // 0x3f00074b
     const float c4 = 1.0f; // 0x3f800000
-    const float c5 = 0.0405817106f; // 0x3d263902
+    const float c5 = 0.0405814014f; // 0x3d2638af
     r1 = x * c0;
     r1 = std::nearbyint(r1);
     r2 = r1 * c1 + x;
@@ -41,7 +41,7 @@ inline float fast_exp_decay_scalar(float x) noexcept {
 }
 
 #if defined(__AVX2__)
-inline __m256 fast_exp_decay_avx2(__m256 x) noexcept {
+inline __m256 fast_exp_decay_tier2_avx2(__m256 x) noexcept {
     __m256 r0 = x;
     __m256 r5 = _mm256_setzero_ps();
     __m256 r1 = _mm256_setzero_ps();
@@ -49,10 +49,10 @@ inline __m256 fast_exp_decay_avx2(__m256 x) noexcept {
     __m256 r3 = _mm256_setzero_ps();
     const __m256 c0 = _mm256_set1_ps(-1.4220078f);
     const __m256 c1 = _mm256_set1_ps(0.693147957f);
-    const __m256 c2 = _mm256_set1_ps(0.167480439f);
-    const __m256 c3 = _mm256_set1_ps(0.500111341f);
+    const __m256 c2 = _mm256_set1_ps(0.167480513f);
+    const __m256 c3 = _mm256_set1_ps(0.500111282f);
     const __m256 c4 = _mm256_set1_ps(1.0f);
-    const __m256 c5 = _mm256_set1_ps(0.0405817106f);
+    const __m256 c5 = _mm256_set1_ps(0.0405814014f);
     r1 = _mm256_mul_ps(x, c0);
     r1 = _mm256_round_ps(r1, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
     r2 = _mm256_fmadd_ps(r1, c1, x);
@@ -77,7 +77,7 @@ inline __m256 fast_exp_decay_avx2(__m256 x) noexcept {
 #endif
 
 #if defined(__AVX512F__)
-inline __m512 fast_exp_decay_avx512(__m512 x) noexcept {
+inline __m512 fast_exp_decay_tier2_avx512(__m512 x) noexcept {
     __m512 r0 = x;
     __m512 r5 = _mm512_setzero_ps();
     __m512 r1 = _mm512_setzero_ps();
@@ -85,10 +85,10 @@ inline __m512 fast_exp_decay_avx512(__m512 x) noexcept {
     __m512 r3 = _mm512_setzero_ps();
     const __m512 c0 = _mm512_set1_ps(-1.4220078f);
     const __m512 c1 = _mm512_set1_ps(0.693147957f);
-    const __m512 c2 = _mm512_set1_ps(0.167480439f);
-    const __m512 c3 = _mm512_set1_ps(0.500111341f);
+    const __m512 c2 = _mm512_set1_ps(0.167480513f);
+    const __m512 c3 = _mm512_set1_ps(0.500111282f);
     const __m512 c4 = _mm512_set1_ps(1.0f);
-    const __m512 c5 = _mm512_set1_ps(0.0405817106f);
+    const __m512 c5 = _mm512_set1_ps(0.0405814014f);
     r1 = _mm512_mul_ps(x, c0);
     r1 = _mm512_roundscale_ps(r1, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
     r2 = _mm512_fmadd_ps(r1, c1, x);

@@ -74,7 +74,7 @@ inline __m512 fast_rsqrt_tier1_avx512(__m512 x) noexcept {
 }
 #endif
 
-// Balanced (6..12 тактов) | Cycles: 11 | Mean Err: 0.00014545266011299258% | Max Err: 0.00028833513677350216%
+// Balanced (6..12 тактов) | Cycles: 11 | Mean Err: 0.00014545266011299241% | Max Err: 0.00028833513677350216%
 inline float fast_rsqrt_tier2_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
@@ -185,7 +185,7 @@ inline __m512 fast_rsqrt_tier2_avx512(__m512 x) noexcept {
 }
 #endif
 
-// High-Prec (12..22 тактов) | Cycles: 14 | Mean Err: 0.00015009075026712135% | Max Err: 0.00027651655504615062%
+// High-Prec (12..22 тактов) | Cycles: 14 | Mean Err: 0.00015009075026711953% | Max Err: 0.00027651655504615062%
 inline float fast_rsqrt_tier3_scalar(float x) noexcept {
     float r0 = x;
     float r5 = 0.0f;

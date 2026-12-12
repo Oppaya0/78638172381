@@ -5,7 +5,7 @@
 #include <cstring>
 #include <immintrin.h>
 
-// Ultra-Fast (<= 6 тактов) | Cycles: 5.5 | Mean: 0.029474383855739607 abs | Max: 0.089600831270217896 abs
+// Ultra-Fast (<= 6 тактов) | Cycles: 5.5 | Mean: 0.029474383859941677 abs | Max: 0.089600827544927597 abs
 inline float fast_gelu_tier1_scalar(float x) noexcept {
     float r0 = x;
     float r5 = 0.0f;
@@ -97,7 +97,7 @@ inline __m512 fast_gelu_tier1_avx512(__m512 x) noexcept {
 }
 #endif
 
-// Balanced (6..12 тактов) | Cycles: 11.5 | Mean: 0.016145618065590388 abs | Max: 0.072058841586112976 abs
+// Balanced (6..12 тактов) | Cycles: 11.5 | Mean: 0.016145618622136419 abs | Max: 0.072058838763950916 abs
 inline float fast_gelu_tier2_scalar(float x) noexcept {
     float r0 = x;
     float r5 = 0.0f;
@@ -113,7 +113,7 @@ inline float fast_gelu_tier2_scalar(float x) noexcept {
     r3 = r2 + r2;
     r2 = r3 * c3 + c4;
     r0 = std::fmax(r1, r0);
-    r3 = r3 * r2 + y;
+    r3 = r3 * r2 + r5;
     r2 = r3 * c1 + c0;
     { const float _d = std::fabs(r2) < 1.0e-30f ? std::copysign(1.0e-30f, r2) : r2; r2 = 1.0f / _d; }
     r0 = c3 * r2 + r0;
@@ -147,7 +147,7 @@ inline __m256 fast_gelu_tier2_avx2(__m256 x) noexcept {
     r3 = _mm256_add_ps(r2, r2);
     r2 = _mm256_fmadd_ps(r3, c3, c4);
     r0 = _mm256_max_ps(r1, r0);
-    r3 = _mm256_fmadd_ps(r3, r2, y);
+    r3 = _mm256_fmadd_ps(r3, r2, r5);
     r2 = _mm256_fmadd_ps(r3, c1, c0);
     { const __m256 _eps = _mm256_set1_ps(1.0e-30f); const __m256 _sign = _mm256_and_ps(r2, _mm256_set1_ps(-0.0f)); const __m256 _abs = _mm256_andnot_ps(_mm256_set1_ps(-0.0f), r2); const __m256 _d = _mm256_or_ps(_mm256_max_ps(_abs, _eps), _sign); auto _e = _mm256_rcp_ps(_d); r2 = _mm256_mul_ps(_e, _mm256_fnmadd_ps(_d, _e, two)); }
     r0 = _mm256_fmadd_ps(c3, r2, r0);
@@ -182,7 +182,7 @@ inline __m512 fast_gelu_tier2_avx512(__m512 x) noexcept {
     r3 = _mm512_add_ps(r2, r2);
     r2 = _mm512_fmadd_ps(r3, c3, c4);
     r0 = _mm512_max_ps(r1, r0);
-    r3 = _mm512_fmadd_ps(r3, r2, y);
+    r3 = _mm512_fmadd_ps(r3, r2, r5);
     r2 = _mm512_fmadd_ps(r3, c1, c0);
     { const __m512 _eps = _mm512_set1_ps(1.0e-30f); const __m512 _sign = _mm512_and_ps(r2, _mm512_set1_ps(-0.0f)); const __m512 _abs = _mm512_andnot_ps(_mm512_set1_ps(-0.0f), r2); const __m512 _d = _mm512_or_ps(_mm512_max_ps(_abs, _eps), _sign); auto _e = _mm512_rcp14_ps(_d); r2 = _mm512_mul_ps(_e, _mm512_fnmadd_ps(_d, _e, two)); }
     r0 = _mm512_fmadd_ps(c3, r2, r0);
@@ -200,7 +200,7 @@ inline __m512 fast_gelu_tier2_avx512(__m512 x) noexcept {
 }
 #endif
 
-// High-Prec (12..22 тактов) | Cycles: 13 | Mean: 0.019329754724580678 abs | Max: 0.068162903189659119 abs
+// High-Prec (12..22 тактов) | Cycles: 13 | Mean: 0.019329754622619048 abs | Max: 0.068162900367497059 abs
 inline float fast_gelu_tier3_scalar(float x) noexcept {
     float r0 = x;
     float r5 = 0.0f;
@@ -214,9 +214,9 @@ inline float fast_gelu_tier3_scalar(float x) noexcept {
     const float c5 = 1.75051825e+13f; // 0x557ebbe3
     r0 = x * r0;
     r3 = c0 + r0;
-    r0 = r0 + y;
+    r0 = r0 + r5;
     r0 = r0 * r3 + r3;
-    r1 = std::fmax(x, y);
+    r1 = std::fmax(x, r5);
     r3 = r0 * c4 + c0;
     r2 = std::fmin(r0, c3);
     r3 = c1 * r2 + r3;
@@ -250,9 +250,9 @@ inline __m256 fast_gelu_tier3_avx2(__m256 x) noexcept {
     const __m256 c5 = _mm256_set1_ps(1.75051825e+13f);
     r0 = _mm256_mul_ps(x, r0);
     r3 = _mm256_add_ps(c0, r0);
-    r0 = _mm256_add_ps(r0, y);
+    r0 = _mm256_add_ps(r0, r5);
     r0 = _mm256_fmadd_ps(r0, r3, r3);
-    r1 = _mm256_max_ps(x, y);
+    r1 = _mm256_max_ps(x, r5);
     r3 = _mm256_fmadd_ps(r0, c4, c0);
     r2 = _mm256_min_ps(r0, c3);
     r3 = _mm256_fmadd_ps(c1, r2, r3);
@@ -287,9 +287,9 @@ inline __m512 fast_gelu_tier3_avx512(__m512 x) noexcept {
     const __m512 c5 = _mm512_set1_ps(1.75051825e+13f);
     r0 = _mm512_mul_ps(x, r0);
     r3 = _mm512_add_ps(c0, r0);
-    r0 = _mm512_add_ps(r0, y);
+    r0 = _mm512_add_ps(r0, r5);
     r0 = _mm512_fmadd_ps(r0, r3, r3);
-    r1 = _mm512_max_ps(x, y);
+    r1 = _mm512_max_ps(x, r5);
     r3 = _mm512_fmadd_ps(r0, c4, c0);
     r2 = _mm512_min_ps(r0, c3);
     r3 = _mm512_fmadd_ps(c1, r2, r3);

@@ -5,7 +5,7 @@
 #include <cstring>
 #include <immintrin.h>
 
-// Ultra-Fast (<= 6 тактов) | Cycles: 3.5 | Mean: 0.029568885701293009 abs | Max: 0.07868492603302002 abs
+// Ultra-Fast (<= 6 тактов) | Cycles: 3.5 | Mean: 0.029568885689946318 abs | Max: 0.07868492603302002 abs
 inline float fast_sigmoid_tier1_scalar(float x) noexcept {
     float r0 = x;
     float r3 = 0.0f;
