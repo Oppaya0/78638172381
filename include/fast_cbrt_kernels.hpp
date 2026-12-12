@@ -62,7 +62,7 @@ inline __m512 fast_cbrt_tier1_avx512(__m512 x) noexcept {
 #endif
 
 // Balanced (6..12 тактов) | Cycles: 8 | Mean Err: 0.01948812097041424% | Max Err: 0.055360130374005882%
-inline float fast_cbrt_tier1_scalar(float x) noexcept {
+inline float fast_cbrt_tier2_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
     float r2 = 0.0f;
@@ -96,7 +96,7 @@ inline float fast_cbrt_tier1_scalar(float x) noexcept {
 }
 
 #if defined(__AVX2__)
-inline __m256 fast_cbrt_tier1_avx2(__m256 x) noexcept {
+inline __m256 fast_cbrt_tier2_avx2(__m256 x) noexcept {
     __m256 r0 = x;
     __m256 r1 = _mm256_setzero_ps();
     __m256 r2 = _mm256_setzero_ps();
@@ -125,7 +125,7 @@ inline __m256 fast_cbrt_tier1_avx2(__m256 x) noexcept {
 #endif
 
 #if defined(__AVX512F__)
-inline __m512 fast_cbrt_tier1_avx512(__m512 x) noexcept {
+inline __m512 fast_cbrt_tier2_avx512(__m512 x) noexcept {
     __m512 r0 = x;
     __m512 r1 = _mm512_setzero_ps();
     __m512 r2 = _mm512_setzero_ps();
@@ -154,7 +154,7 @@ inline __m512 fast_cbrt_tier1_avx512(__m512 x) noexcept {
 #endif
 
 // High-Prec (12..22 тактов) | Cycles: 14 | Mean Err: 8.3199125172043375e-06% | Max Err: 3.473956385867158e-05%
-inline float fast_cbrt_tier2_scalar(float x) noexcept {
+inline float fast_cbrt_tier3_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
     float r2 = 0.0f;
@@ -192,7 +192,7 @@ inline float fast_cbrt_tier2_scalar(float x) noexcept {
 }
 
 #if defined(__AVX2__)
-inline __m256 fast_cbrt_tier2_avx2(__m256 x) noexcept {
+inline __m256 fast_cbrt_tier3_avx2(__m256 x) noexcept {
     __m256 r0 = x;
     __m256 r1 = _mm256_setzero_ps();
     __m256 r2 = _mm256_setzero_ps();
@@ -225,7 +225,7 @@ inline __m256 fast_cbrt_tier2_avx2(__m256 x) noexcept {
 #endif
 
 #if defined(__AVX512F__)
-inline __m512 fast_cbrt_tier2_avx512(__m512 x) noexcept {
+inline __m512 fast_cbrt_tier3_avx512(__m512 x) noexcept {
     __m512 r0 = x;
     __m512 r1 = _mm512_setzero_ps();
     __m512 r2 = _mm512_setzero_ps();

@@ -8,10 +8,11 @@ from .config import PRESET_NAME, IS_2D, IS_PAIR, ALLOW_BIT_OPS, USE_ABS_ERROR, M
 from .isa import OP_NOP, OP_BIT_MAGIC
 from .vm_core import eval_program_single, eval_program_pair, run_million_exam
 from .codegen import generate_cpp_header
-from scripts.sync_hof import _record_score
+from scripts.sync_hof import _record_score, write_preset_header
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 HOF_FILE = PROJECT_ROOT / "hall_of_fame.json"
+INCLUDE_DIR = PROJECT_ROOT / "include"
 
 
 @njit(fastmath=False)
@@ -159,7 +160,12 @@ def run_remez_pass():
     print(f"[*] Запуск минимаксной доводки Чебышёва/IRLS для {PRESET_NAME} ({grid_pts} точек)...")
     X_d, Y_d, Z_d = _build_dense_grid(grid_pts)
     rng = np.random.default_rng(42)
-    X_val = rng.uniform(X_MIN, X_MAX, 1_000_000).astype(np.float32)
+    if not IS_2D and USE_LOG_GRID and X_MIN > 0:
+        X_val = np.exp(
+            rng.uniform(np.log(X_MIN), np.log(X_MAX), 1_000_000)
+        ).astype(np.float32)
+    else:
+        X_val = rng.uniform(X_MIN, X_MAX, 1_000_000).astype(np.float32)
     Y_val = rng.uniform(Y_MIN, Y_MAX, 1_000_000).astype(np.float32) if IS_2D else np.zeros(1_000_000, dtype=np.float32)
     values = target_function(X_val, Y_val)
     Z_val = np.stack((values[0].astype(np.float32), values[1].astype(np.float32))) if IS_PAIR else values.astype(np.float32)
@@ -199,12 +205,9 @@ def run_remez_pass():
     if updated:
         with open(HOF_FILE, "w", encoding="utf-8") as f:
             json.dump(hof, f, indent=2, ensure_ascii=False)
-        out_fn = PROJECT_ROOT / "include" / f"{PRESET_NAME}_kernels.hpp"
-        dim = "2D" if IS_2D else "1D"
-        with open(out_fn, "w", encoding="utf-8") as f:
-            f.write(f"// Remez-Polished Hall-of-Fame Kernels ({dim}) for {PRESET_NAME}\n#pragma once\n#include <cmath>\n#include <cstdint>\n#include <cstring>\n#include <immintrin.h>\n\n")
-            for t_name, t_data in preset_hof.items():
-                f.write(f"// {t_name} | Cycles: {t_data['cyc']:.1f} | Mean: {t_data['mean']:.5f} {unit} | Max: {t_data['max']:.5f} {unit}\n{t_data['cpp']}\n\n")
+        if not write_preset_header(PRESET_NAME, preset_hof, str(INCLUDE_DIR)):
+            raise RuntimeError(f"No valid Hall-of-Fame tiers remain for {PRESET_NAME}")
+        out_fn = INCLUDE_DIR / f"{PRESET_NAME}_kernels.hpp"
         print(f"[*] Обновлённый заголовок записан в {out_fn}!")
 
 

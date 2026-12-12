@@ -9,20 +9,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
-
-PRESETS = (
-    "fast_exp",
-    "fast_gelu",
-    "fast_silu",
-    "fast_rsqrt",
-    "fast_sigmoid",
-    "fast_atan2",
-    "fast_hypot",
-    "fast_pow",
-    "fast_sin_cos",
-    "fast_cbrt",
-    "fast_log",
-)
+from scripts.presets import PRESETS
 
 QUICK_OPTIMIZE_PRESETS = {
     "fast_exp", "fast_pow", "fast_atan2",

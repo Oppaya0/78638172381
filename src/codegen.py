@@ -223,7 +223,7 @@ def _collect_usage(prog: np.ndarray):
 def _emit_body(prog: np.ndarray, consts: np.ndarray, used_regs: set, used_consts: set, has_bits: bool, has_rcp: bool, mode: str) -> list:
     def arg_name(idx: int) -> str:
         if idx == 4: return "x"
-        if idx == 5: return "y"
+        if idx == 5: return "y" if IS_2D else "r5"
         return f"r{idx}" if idx < NUM_REGS else f"c{idx - NUM_REGS}"
 
     lines = []

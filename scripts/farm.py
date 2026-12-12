@@ -15,34 +15,13 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts.sync_hof import _record_score, sync_from_github
+from scripts.presets import PRESETS
 
 INCLUDE_DIR = ROOT / "include"
 RESULTS_DIR = ROOT / "bench" / "results"
 CONFIG_PATH = ROOT / "src" / "config.py"
 HOF_PATH = ROOT / "hall_of_fame.json"
 FARM_STATE_PATH = ROOT / "farm_state.json"
-
-PRESETS = [
-    "fast_exp",
-    "fast_gelu",
-    "fast_silu",
-    "fast_rsqrt",
-    "fast_sigmoid",
-    "fast_atan2",
-    "fast_hypot",
-    "fast_pow",
-    "fast_sin_cos",
-    "fast_cbrt",
-    "fast_log",
-    "fast_inv_sqrt_rsqrt",
-    "fast_exp_decay",
-    "fast_smoothstep_hermite",
-    "fast_quat_slerp_approx",
-    "fast_gravity_falloff",
-    "fast_gaussian",
-    "fast_erf",
-    "fast_bessel_j0",
-]
 
 NEW_PRESETS = [
     "fast_inv_sqrt_rsqrt",
@@ -58,7 +37,7 @@ NEW_PRESETS = [
 
 def _resolve_presets(value):
     if value is None:
-        return PRESETS.copy()
+        return list(PRESETS)
 
     raw_value = value.strip()
     if raw_value == "new":

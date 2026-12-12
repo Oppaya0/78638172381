@@ -6,7 +6,7 @@
 #include <immintrin.h>
 
 // Balanced (6..12 тактов) | Cycles: 11.5 | Mean Err: 0.00018349725168496434% | Max Err: 0.00055643170129667137%
-inline float fast_exp_tier1_scalar(float x) noexcept {
+inline float fast_exp_tier2_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
     float r2 = 0.0f;
@@ -40,7 +40,7 @@ inline float fast_exp_tier1_scalar(float x) noexcept {
 }
 
 #if defined(__AVX2__)
-inline __m256 fast_exp_tier1_avx2(__m256 x) noexcept {
+inline __m256 fast_exp_tier2_avx2(__m256 x) noexcept {
     __m256 r0 = x;
     __m256 r1 = _mm256_setzero_ps();
     __m256 r2 = _mm256_setzero_ps();
@@ -75,7 +75,7 @@ inline __m256 fast_exp_tier1_avx2(__m256 x) noexcept {
 #endif
 
 #if defined(__AVX512F__)
-inline __m512 fast_exp_tier1_avx512(__m512 x) noexcept {
+inline __m512 fast_exp_tier2_avx512(__m512 x) noexcept {
     __m512 r0 = x;
     __m512 r1 = _mm512_setzero_ps();
     __m512 r2 = _mm512_setzero_ps();

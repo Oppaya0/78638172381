@@ -1,24 +1,15 @@
 import json
 import math
 import os
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
+from scripts.presets import PRESETS
 
-PRESETS = (
-    "fast_exp",
-    "fast_gelu",
-    "fast_silu",
-    "fast_rsqrt",
-    "fast_sigmoid",
-    "fast_atan2",
-    "fast_hypot",
-    "fast_pow",
-    "fast_sin_cos",
-    "fast_cbrt",
-    "fast_log",
-)
 
 TARGET_ARCHITECTURE = "AMD Ryzen 5 7600X / Zen 4 Native AVX-512"
 README_START = "<!-- BENCHMARKS_START -->"
@@ -441,13 +432,32 @@ def generate_report(hof_path=None, readme_path=None, benchmarks_path=None):
         *current_rows,
         "",
         "Composite score = `0.75 × mean error + 0.25 × max error`; lower is better. Errors retain the unit reported by the benchmark.",
-        "",
-        "### Open-source reference comparisons",
-        "",
-        *comparison_rows,
-        "",
-        "Reference figures retain their original domain and measurement qualifiers; published cycle counts are included only where the cited source reports them. The 4% to 8% PJRC claim and the fifth-order minimax ranges are legacy report entries without verified source coefficients or test domains. The rsqrt Newton–Raphson bound is for ideal arithmetic and excludes floating-point rounding. SLEEF's published accuracy bounds apply to supported accurate-function variants, and its benchmark documentation uses a separate Intel Core i7-6700 setup.",
     ]
+    missing_presets = [preset for preset in PRESETS if preset not in records]
+    if missing_presets:
+        report_lines.extend(
+            [
+                "",
+                "### Presets without a validated kernel",
+                "",
+                "| Preset | Status |",
+                "| --- | --- |",
+                *(
+                    f"| {_markdown_cell(preset)} | No Hall-of-Fame record passed the accuracy gate. |"
+                    for preset in missing_presets
+                ),
+            ]
+        )
+    report_lines.extend(
+        [
+            "",
+            "### Open-source reference comparisons",
+            "",
+            *comparison_rows,
+            "",
+            "Reference figures retain their original domain and measurement qualifiers; published cycle counts are included only where the cited source reports them. The 4% to 8% PJRC claim and the fifth-order minimax ranges are legacy report entries without verified source coefficients or test domains. The rsqrt Newton–Raphson bound is for ideal arithmetic and excludes floating-point rounding. SLEEF's published accuracy bounds apply to supported accurate-function variants, and its benchmark documentation uses a separate Intel Core i7-6700 setup.",
+        ]
+    )
     report = "\n".join(report_lines)
 
     readme = _readme_content(readme_path, report)

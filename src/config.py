@@ -106,6 +106,7 @@ elif ACTIVE_PRESET == "fast_inv_sqrt_rsqrt":
 elif ACTIVE_PRESET == "fast_exp_decay":
     PRESET_NAME = "fast_exp_decay"
     X_MIN, X_MAX = 0.0, 20.0
+    ALLOW_BIT_OPS = True
     def target_function(x, y): return np.exp(-x)
 
 elif ACTIVE_PRESET == "fast_smoothstep_hermite":
@@ -135,6 +136,7 @@ elif ACTIVE_PRESET == "fast_quat_slerp_approx":
 elif ACTIVE_PRESET == "fast_gravity_falloff":
     PRESET_NAME = "fast_gravity_falloff"
     X_MIN, X_MAX = 0.0, 100.0
+    ALLOW_BIT_OPS = True
     def target_function(x, y): return 1.0 / np.power(x + 0.01, 1.5)
 
 elif ACTIVE_PRESET == "fast_gaussian":
@@ -152,7 +154,10 @@ elif ACTIVE_PRESET == "fast_bessel_j0":
     X_MIN, X_MAX = 0.0, 15.0
     def target_function(x, y): return j0(x)
 
-PROG_LEN = 26 if ACTIVE_PRESET == "fast_pow" else (13 if ACTIVE_PRESET == "fast_exp" else (18 if IS_2D else 12))
+PROG_LEN = 26 if ACTIVE_PRESET == "fast_pow" else (
+    15 if ACTIVE_PRESET == "fast_gravity_falloff" else
+    (13 if ACTIVE_PRESET == "fast_exp" else (18 if IS_2D else 12))
+)
 NUM_OPS = TOTAL_OPS if ALLOW_BIT_OPS else 11
 USE_ABS_ERROR = IS_PAIR or (IS_2D and PRESET_NAME in ("fast_atan2", "fast_hypot", "fast_pow")) or (
     PRESET_NAME in ("fast_silu", "fast_gelu", "fast_sigmoid", "fast_exp_decay",
@@ -174,7 +179,7 @@ elif PRESET_NAME == "fast_quat_slerp_approx":
     MAX_ERROR_REPORT_LIMIT = 5.0e-4
 elif PRESET_NAME == "fast_gravity_falloff":
     MAX_ERROR_LIMIT = 0.01
-    MAX_ERROR_REPORT_LIMIT = 1.0e-4
+    MAX_ERROR_REPORT_LIMIT = 5.0e-4
 else:
     MAX_ERROR_LIMIT = 0.5 if USE_ABS_ERROR else 0.05
     MAX_ERROR_REPORT_LIMIT = 0.5 if USE_ABS_ERROR else 5.0

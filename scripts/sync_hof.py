@@ -3,6 +3,7 @@ import http.client
 import json
 import math
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -251,10 +252,10 @@ def write_preset_header(preset, tiers, output_dir=None):
             os.remove(output_path)
         return False
 
-    for _, tier, entry in sorted(
+    for tier_index, (_, tier, entry) in enumerate(sorted(
         best_by_tier.values(),
         key=lambda item: (tier_order.get(item[1].split(" ", 1)[0], 3), item[1]),
-    ):
+    ), 1):
         unit = entry.get("unit", "%" if preset in PERCENT_PRESETS else "abs")
         mean_label = "Mean Err" if unit == "%" else "Mean"
         max_label = "Max Err" if unit == "%" else "Max"
@@ -264,7 +265,17 @@ def write_preset_header(preset, tiers, output_dir=None):
             f"{mean_label}: {float(entry['mean']):.17g}{unit_suffix} | "
             f"{max_label}: {float(entry['max']):.17g}{unit_suffix}"
         )
-        blocks.append(f"{comment}\n{sanitize_cpp_header(entry['cpp']).rstrip()}\n")
+        family = tier.split(" ", 1)[0]
+        canonical_index = {"Ultra-Fast": 1, "Balanced": 2, "High-Prec": 3}.get(
+            family, tier_index
+        )
+        cpp = sanitize_cpp_header(entry["cpp"]).rstrip()
+        cpp = re.sub(
+            rf"\b{re.escape(preset)}_tier\d+_",
+            f"{preset}_tier{canonical_index}_",
+            cpp,
+        )
+        blocks.append(f"{comment}\n{cpp}\n")
 
     _atomic_write(output_path, "\n".join(blocks))
     return True

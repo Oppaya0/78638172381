@@ -11,7 +11,10 @@ from src.config import (
     X_MIN, X_MAX, Y_MIN, Y_MAX, IS_2D, IS_PAIR, USE_ABS_ERROR, USE_LOG_GRID,
     NUM_OPS, PRESET_NAME, MAX_ERROR_REPORT_LIMIT, target_function
 )
-from src.isa import OP_NOP, OP_ADD, OP_SUB, OP_MUL, OP_FMA, OP_RCP, OP_BIT_MAGIC
+from src.isa import (
+    OP_NOP, OP_ADD, OP_SUB, OP_MUL, OP_FMA, OP_RCP, OP_ABS,
+    OP_BIT_MAGIC, OP_SEL_LT, OP_LDEXP, OP_ROUND_INT
+)
 from src.vm_core import evaluate_individual, evolve_islands_step, run_million_exam, seed_2d_skeleton, seed_preset_skeleton
 from src.optimizer import eliminate_dead_code, polish_constants
 from src.codegen import generate_cpp_header
@@ -25,9 +28,10 @@ HOF_PATH = os.path.join(PROJECT_ROOT, "hall_of_fame.json")
 
 NEW_PRESETS = (
     "fast_rsqrt",
-    "fast_rsqrt",
-    "fast_rsqrt",
     "fast_inv_sqrt_rsqrt",
+    "fast_gelu",
+    "fast_silu",
+    "fast_sigmoid",
     "fast_exp_decay",
     "fast_smoothstep_hermite",
     "fast_quat_slerp_approx",
@@ -38,41 +42,111 @@ NEW_PRESETS = (
 def _seed_new_preset(prog, consts):
     prog[:] = 0
     prog[:, 0] = OP_NOP
-    consts[:] = np.float32(0.0)
+    if IS_2D:
+        # c5 is reserved for 2D bit-mask use.
+        consts[:5] = np.float32(0.0)
+    else:
+        consts[:] = np.float32(0.0)
 
     def emit(index, opcode, dst, src1, src2=0, src3=0):
-        prog[index] = np.array(
-            [opcode, dst, src1, src2, src3], dtype=np.int32
-        )
+        if index < PROG_LEN:
+            prog[index] = np.array(
+                [opcode, dst, src1, src2, src3], dtype=np.int32
+            )
 
-    if PRESET_NAME in ("fast_rsqrt",
-    "fast_rsqrt",
-    "fast_rsqrt",
-    "fast_inv_sqrt_rsqrt", "fast_gravity_falloff"):
-        consts[0] = np.asarray([0x5F3759DF], dtype=np.uint32).view(np.float32)[0]
-        consts[1] = np.float32(-0.5)
+    if PRESET_NAME in ("fast_rsqrt", "fast_inv_sqrt_rsqrt", "fast_gravity_falloff"):
+        magic = 0x5F372353 if PRESET_NAME == "fast_gravity_falloff" else 0x5F3759DF
+        consts[0] = np.asarray([magic], dtype=np.uint32).view(np.float32)[0]
+        consts[1] = np.float32(-0.49999756 if PRESET_NAME == "fast_gravity_falloff" else -0.5)
         consts[2] = np.float32(1.5)
-        if PRESET_NAME == "fast_inv_sqrt_rsqrt":
+        if PRESET_NAME in ("fast_rsqrt", "fast_inv_sqrt_rsqrt"):
+            # Quake bit-hack + 2 Newton-Raphson iterations (~0.0004% max error)
             emit(0, OP_BIT_MAGIC, 0, 4, NUM_REGS)
+            emit(1, OP_MUL, 1, 0, 0)
+            emit(2, OP_MUL, 1, 4, 1)
+            emit(3, OP_FMA, 2, 1, NUM_REGS + 1, NUM_REGS + 2)
+            emit(4, OP_MUL, 0, 0, 2)
+            emit(5, OP_MUL, 1, 0, 0)
+            emit(6, OP_MUL, 1, 4, 1)
+            emit(7, OP_FMA, 2, 1, NUM_REGS + 1, NUM_REGS + 2)
+            emit(8, OP_MUL, 0, 0, 2)
         else:
             consts[3] = np.float32(0.01)
             emit(0, OP_ADD, 1, 4, NUM_REGS + 3)
             emit(1, OP_BIT_MAGIC, 0, 1, NUM_REGS)
-            emit(2, OP_MUL, 2, 0, 0)
-            emit(3, OP_MUL, 2, 1, 2)
-            emit(4, OP_FMA, 2, 2, NUM_REGS + 1, NUM_REGS + 2)
-            emit(5, OP_MUL, 0, 0, 2)
-            emit(6, OP_MUL, 1, 0, 0)
-            emit(7, OP_MUL, 0, 1, 0)
-            return
-        emit(1, OP_MUL, 1, 0, 0)
-        emit(2, OP_MUL, 1, 4, 1)
-        emit(3, OP_FMA, 2, 1, NUM_REGS + 1, NUM_REGS + 2)
-        emit(4, OP_MUL, 0, 0, 2)
+            consts[4] = np.float32(-0.5)
+            emit(2, OP_MUL, 2, 1, NUM_REGS + 1)
+            emit(3, OP_MUL, 3, 0, 0)
+            emit(4, OP_FMA, 3, 3, 2, NUM_REGS + 2)
+            emit(5, OP_MUL, 0, 0, 3)
+            emit(6, OP_MUL, 3, 0, 0)
+            emit(7, OP_FMA, 3, 3, 2, NUM_REGS + 2)
+            emit(8, OP_MUL, 0, 0, 3)
+            emit(9, OP_MUL, 2, 1, NUM_REGS + 4)
+            emit(10, OP_MUL, 3, 0, 0)
+            emit(11, OP_FMA, 3, 3, 2, NUM_REGS + 2)
+            emit(12, OP_MUL, 0, 0, 3)
+            emit(13, OP_MUL, 1, 0, 0)
+            emit(14, OP_MUL, 0, 1, 0)
+    elif PRESET_NAME == "fast_gelu":
+        # GELU(x) ~= 0.5 * x * (1 + sign(x) * (1 - exp(-1.59576912*|x| - 0.08943*|x|^2)))
+        consts[0] = np.float32(-1.59576912)
+        consts[1] = np.float32(-0.08943000)
+        consts[2] = np.float32(1.44269504)    # log2(e)
+        consts[3] = np.float32(0.69314718)    # ln(2)
+        consts[4] = np.float32(0.5)
+        consts[5] = np.float32(1.0)
+        emit(0, OP_ABS, 1, 4)                                   # r1 = |x|
+        emit(1, OP_FMA, 2, 1, NUM_REGS + 1, NUM_REGS)           # r2 = c1*|x| + c0
+        emit(2, OP_MUL, 1, 1, 2)                                # r1 = u = |x|*(c1*|x| + c0)
+        emit(3, OP_MUL, 2, 1, NUM_REGS + 2)                     # r2 = u * log2(e)
+        emit(4, OP_ROUND_INT, 2, 2)                             # r2 = k = round(u * log2(e))
+        emit(5, OP_MUL, 3, 2, NUM_REGS + 3)                     # r3 = k * ln(2)
+        emit(6, OP_SUB, 1, 1, 3)                                # r1 = r = u - k*ln(2)
+        emit(7, OP_FMA, 3, 1, NUM_REGS + 4, NUM_REGS + 5)       # r3 = 0.5*r + 1.0
+        emit(8, OP_FMA, 3, 1, 3, NUM_REGS + 5)                  # r3 = r*(0.5*r + 1.0) + 1.0
+        emit(9, OP_LDEXP, 1, 3, 2)                              # r1 = exp(u)
+        emit(10, OP_SUB, 1, NUM_REGS + 5, 1)                    # r1 = 1 - exp(u)
+        emit(11, OP_SUB, 2, 5, 1)                               # r2 = -(1 - exp(u))
+        emit(12, OP_SEL_LT, 1, 4, 2, 1)                         # r1 = sign(x) * (1 - exp(u))
+        emit(13, OP_ADD, 1, NUM_REGS + 5, 1)                    # r1 = 1 + erf(x/sqrt(2))
+        emit(14, OP_MUL, 0, 4, NUM_REGS + 4)                    # r0 = 0.5 * x
+        emit(15, OP_MUL, 0, 0, 1)                               # r0 = GELU(x)
+    elif PRESET_NAME in ("fast_silu", "fast_sigmoid"):
+        # Sigmoid(x) = 1 / (1 + exp(-x)) via range-reduced exp
+        consts[0] = np.float32(-1.44269504)
+        consts[1] = np.float32(0.69314718)
+        consts[2] = np.float32(0.16666667)
+        consts[3] = np.float32(0.5)
+        consts[4] = np.float32(1.0)
+        emit(0, OP_MUL, 1, 4, NUM_REGS)                         # r1 = -x * log2(e)
+        emit(1, OP_ROUND_INT, 1, 1)                             # r1 = k
+        emit(2, OP_FMA, 2, 1, NUM_REGS + 1, 4)                  # r2 = x + k*ln(2) = -r
+        emit(3, OP_SUB, 2, 5, 2)                                # r2 = r = -x - k*ln(2)
+        emit(4, OP_FMA, 3, 2, NUM_REGS + 2, NUM_REGS + 3)       # r3 = r/6 + 0.5
+        emit(5, OP_FMA, 3, 2, 3, NUM_REGS + 4)                  # r3 = r*(r/6 + 0.5) + 1.0
+        emit(6, OP_FMA, 3, 2, 3, NUM_REGS + 4)                  # r3 = r*r3 + 1.0
+        emit(7, OP_LDEXP, 1, 3, 1)                              # r1 = exp(-x)
+        emit(8, OP_ADD, 1, NUM_REGS + 4, 1)                     # r1 = 1 + exp(-x)
+        emit(9, OP_RCP, 0, 1)                                   # r0 = sigmoid(x)
+        if PRESET_NAME == "fast_silu":
+            emit(10, OP_MUL, 0, 4, 0)                           # r0 = x * sigmoid(x)
     elif PRESET_NAME == "fast_exp_decay":
-        consts[0] = np.float32(1.0)
-        emit(0, OP_ADD, 0, 4, NUM_REGS)
-        emit(1, OP_RCP, 0, 0)
+        consts[0] = np.float32(-1.44269504)
+        consts[1] = np.float32(0.69314718)
+        consts[2] = np.float32(0.16666667)
+        consts[3] = np.float32(0.5)
+        consts[4] = np.float32(1.0)
+        consts[5] = np.float32(0.04166667)
+        emit(0, OP_MUL, 1, 4, NUM_REGS)
+        emit(1, OP_ROUND_INT, 1, 1)
+        emit(2, OP_FMA, 2, 1, NUM_REGS + 1, 4)
+        emit(3, OP_SUB, 2, 5, 2)
+        emit(4, OP_FMA, 3, 2, NUM_REGS + 5, NUM_REGS + 2)
+        emit(5, OP_FMA, 3, 2, 3, NUM_REGS + 3)
+        emit(6, OP_FMA, 3, 2, 3, NUM_REGS + 4)
+        emit(7, OP_FMA, 3, 2, 3, NUM_REGS + 4)
+        emit(8, OP_LDEXP, 0, 3, 1)
     elif PRESET_NAME == "fast_smoothstep_hermite":
         consts[0] = np.float32(-2.0)
         consts[1] = np.float32(3.0)
@@ -81,7 +155,26 @@ def _seed_new_preset(prog, consts):
         emit(2, OP_MUL, 0, 0, 1)
     elif PRESET_NAME == "fast_quat_slerp_approx":
         consts[0] = np.float32(1.0)
+        consts[1] = np.float32(1.10367834)
+        consts[2] = np.float32(-0.24654061)
+        consts[3] = np.float32(0.24871981)
+        consts[4] = np.float32(-0.25747171)
         emit(0, OP_SUB, 0, NUM_REGS, 5)
+        emit(1, OP_SUB, 1, NUM_REGS, 4)
+        emit(2, OP_ADD, 3, NUM_REGS, NUM_REGS)
+        emit(3, OP_SUB, 3, 3, 5)
+        emit(4, OP_MUL, 2, 5, 3)
+        emit(5, OP_MUL, 2, 2, 1)
+        emit(6, OP_FMA, 3, 4, NUM_REGS + 1, NUM_REGS)
+        emit(7, OP_FMA, 3, 5, NUM_REGS + 2, 3)
+        emit(8, OP_MUL, 1, 5, 4)
+        emit(9, OP_FMA, 3, 1, NUM_REGS + 3, 3)
+        emit(10, OP_MUL, 1, 5, 0)
+        emit(11, OP_FMA, 3, 1, NUM_REGS + 4, 3)
+        emit(12, OP_RCP, 3, 3)
+        emit(13, OP_MUL, 2, 2, 3)
+        emit(14, OP_ADD, 2, NUM_REGS, 2)
+        emit(15, OP_MUL, 0, 0, 2)
 
 
 def _target_values(x, y):
@@ -132,6 +225,7 @@ def _init_population(rng, progs, consts, fitness, X_train, Y_train, Z_train, ske
                 consts[isl, p] = np.array([rng.uniform(-1.5, 1.5), rng.uniform(-1.5, 1.5), rng.uniform(-1.5, 1.5), rng.uniform(-1.5, 1.5), b1, b2], dtype=np.float32)
             fitness[isl, p] = evaluate_individual(progs[isl, p], consts[isl, p], X_train, Y_train, Z_train)
 
+
 def run_evolution(meta_params=None, save_hpp=True, seed=42):
     sync_from_github(
         hof_path=HOF_PATH,
@@ -150,6 +244,7 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
     print(f"[*] Fast-Math Crafter v6.3 ({dim}) | Цель: {PRESET_NAME} | Потоков: {NUM_ISLANDS}")
     t0 = time.perf_counter()
     rng = np.random.default_rng(seed)
+
 
     if IS_2D:
         n_tr = TRAIN_SAMPLES * 4
@@ -268,7 +363,12 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
         print(f"    Поколение {gen + MIGRATION_INTERVAL:3d}/{GENERATIONS} | Лучшая ошибка: {np.min(fitness) * disp:.5f} {unit}")
 
     print("\n[*] Фаза 2: Финальная полировка + Экзамен 1M точек...")
-    X_val = rng.uniform(X_MIN, X_MAX, VAL_SAMPLES).astype(np.float32)
+    if not IS_2D and USE_LOG_GRID and X_MIN > 0:
+        X_val = np.exp(
+            rng.uniform(np.log(X_MIN), np.log(X_MAX), VAL_SAMPLES)
+        ).astype(np.float32)
+    else:
+        X_val = rng.uniform(X_MIN, X_MAX, VAL_SAMPLES).astype(np.float32)
     Y_val = rng.uniform(Y_MIN, Y_MAX, VAL_SAMPLES).astype(np.float32) if IS_2D else np.zeros(VAL_SAMPLES, dtype=np.float32)
     Z_val = _target_values(X_val, Y_val)
 
@@ -329,6 +429,7 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
                 print(f"{'='*70}\n[*] Сохранено в {out_fn} за {time.perf_counter() - t0:.2f} сек.")
             generate_report(hof_path=HOF_PATH)
     return results
+
 
 if __name__ == "__main__":
     run_evolution()

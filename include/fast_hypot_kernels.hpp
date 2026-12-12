@@ -105,7 +105,7 @@ inline __m512 fast_hypot_tier2_avx512(__m512 x, __m512 y) noexcept {
 #endif
 
 // High-Prec (12..22 тактов) | Cycles: 12.5 | Mean: 0.037708317904248834 abs | Max: 0.1163787841796875 abs
-inline float fast_hypot_tier2_scalar(float x, float y) noexcept {
+inline float fast_hypot_tier3_scalar(float x, float y) noexcept {
     float r0 = x;
     float r1 = 0.0f;
     float r2 = 0.0f;
@@ -148,7 +148,7 @@ inline float fast_hypot_tier2_scalar(float x, float y) noexcept {
 }
 
 #if defined(__AVX2__)
-inline __m256 fast_hypot_tier2_avx2(__m256 x, __m256 y) noexcept {
+inline __m256 fast_hypot_tier3_avx2(__m256 x, __m256 y) noexcept {
     __m256 r0 = x;
     __m256 r1 = _mm256_setzero_ps();
     __m256 r2 = _mm256_setzero_ps();
@@ -192,7 +192,7 @@ inline __m256 fast_hypot_tier2_avx2(__m256 x, __m256 y) noexcept {
 #endif
 
 #if defined(__AVX512F__)
-inline __m512 fast_hypot_tier2_avx512(__m512 x, __m512 y) noexcept {
+inline __m512 fast_hypot_tier3_avx512(__m512 x, __m512 y) noexcept {
     __m512 r0 = x;
     __m512 r1 = _mm512_setzero_ps();
     __m512 r2 = _mm512_setzero_ps();
