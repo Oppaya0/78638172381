@@ -196,7 +196,7 @@ EXPORT void run_exam(
     double max_err = 0.0;
     int invalid = 0;
 
-    #pragma omp parallel for reduction(+:sum_err) reduction(max:max_err) reduction(|:invalid) schedule(static)
+    #pragma omp parallel for reduction(+:sum_err) reduction(|:invalid) schedule(static)
     for (int i = 0; i < n; ++i) {
         float r0 = 0.0f, r1 = 0.0f;
         if (!eval_point(prog, prog_len, consts, X[i], Y[i], r0, r1)) {
@@ -214,7 +214,8 @@ EXPORT void run_exam(
             err = use_abs_error ? diff : (diff / std::max(std::fabs(zt), 1e-3));
         }
         sum_err += err;
-        if (err > max_err) max_err = err;
+        #pragma omp critical
+        { if (err > max_err) max_err = err; }
     }
 
     if (invalid) {
