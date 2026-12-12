@@ -5,7 +5,7 @@
 #include <cstring>
 #include <immintrin.h>
 
-// Ultra-Fast (<= 6 тактов) | Cycles: 2 | Mean Err: 1.8847927624328724% | Max Err: 3.2744585477658026%
+// Ultra-Fast (<= 6 тактов) | Cycles: 2 | Mean Err: 1.7488242676214765% | Max Err: 3.2744258254188336%
 inline float fast_cbrt_tier1_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
@@ -153,7 +153,7 @@ inline __m512 fast_cbrt_tier2_avx512(__m512 x) noexcept {
 }
 #endif
 
-// High-Prec (12..22 тактов) | Cycles: 14 | Mean Err: 8.3199125172043375e-06% | Max Err: 3.473956385867158e-05%
+// High-Prec (12..22 тактов) | Cycles: 14 | Mean Err: 7.9480656928419023e-06% | Max Err: 3.5325549073840639e-05%
 inline float fast_cbrt_tier3_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;

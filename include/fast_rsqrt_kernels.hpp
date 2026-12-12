@@ -74,13 +74,13 @@ inline __m512 fast_rsqrt_tier1_avx512(__m512 x) noexcept {
 }
 #endif
 
-// Balanced (6..12 тактов) | Cycles: 11 | Mean Err: 0.00015254356384382362% | Max Err: 0.0002762812543168946%
+// Balanced (6..12 тактов) | Cycles: 11 | Mean Err: 0.00014545266011299258% | Max Err: 0.00028833513677350216%
 inline float fast_rsqrt_tier2_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
     float r2 = 0.0f;
     const float c0 = 1.31964991e+19f; // 0x5f372362
-    const float c1 = -0.499997526f; // 0xbeffffad
+    const float c1 = -0.499997705f; // 0xbeffffb3
     const float c2 = 1.5f; // 0x3fc00000
     std::int32_t ia, ib, ir;
     {
@@ -117,7 +117,7 @@ inline __m256 fast_rsqrt_tier2_avx2(__m256 x) noexcept {
     __m256 r1 = _mm256_setzero_ps();
     __m256 r2 = _mm256_setzero_ps();
     const __m256 c0 = _mm256_set1_ps(1.31964991e+19f);
-    const __m256 c1 = _mm256_set1_ps(-0.499997526f);
+    const __m256 c1 = _mm256_set1_ps(-0.499997705f);
     const __m256 c2 = _mm256_set1_ps(1.5f);
     {
         auto _bits = _mm256_sub_epi32(_mm256_castps_si256(c0), _mm256_srai_epi32(_mm256_castps_si256(x), 1));
@@ -154,7 +154,7 @@ inline __m512 fast_rsqrt_tier2_avx512(__m512 x) noexcept {
     __m512 r1 = _mm512_setzero_ps();
     __m512 r2 = _mm512_setzero_ps();
     const __m512 c0 = _mm512_set1_ps(1.31964991e+19f);
-    const __m512 c1 = _mm512_set1_ps(-0.499997526f);
+    const __m512 c1 = _mm512_set1_ps(-0.499997705f);
     const __m512 c2 = _mm512_set1_ps(1.5f);
     {
         auto _bits = _mm512_sub_epi32(_mm512_castps_si512(c0), _mm512_srai_epi32(_mm512_castps_si512(x), 1));
@@ -185,7 +185,7 @@ inline __m512 fast_rsqrt_tier2_avx512(__m512 x) noexcept {
 }
 #endif
 
-// High-Prec (12..22 тактов) | Cycles: 14 | Mean Err: 0.00015151555108239815% | Max Err: 0.00027653232611042416%
+// High-Prec (12..22 тактов) | Cycles: 14 | Mean Err: 0.00015009075026712135% | Max Err: 0.00027651655504615062%
 inline float fast_rsqrt_tier3_scalar(float x) noexcept {
     float r0 = x;
     float r5 = 0.0f;
