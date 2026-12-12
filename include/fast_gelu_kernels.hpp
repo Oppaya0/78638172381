@@ -97,7 +97,7 @@ inline __m512 fast_gelu_tier1_avx512(__m512 x) noexcept {
 }
 #endif
 
-// Balanced (6..12 тактов) | Cycles: 11.5 | Mean: 0.0083617170305087529 abs | Max: 0.022195219993591309 abs
+// Balanced (6..12 тактов) | Cycles: 11.5 | Mean: 0.0083617169798941935 abs | Max: 0.022195219993591309 abs
 inline float fast_gelu_tier2_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
@@ -200,18 +200,18 @@ inline __m512 fast_gelu_tier2_avx512(__m512 x) noexcept {
 }
 #endif
 
-// High-Prec (12..22 тактов) | Cycles: 15 | Mean: 0.0037727002665288258 abs | Max: 0.018821239471435547 abs
+// High-Prec (12..22 тактов) | Cycles: 15 | Mean: 0.0037773521447726824 abs | Max: 0.018768548965454102 abs
 inline float fast_gelu_tier3_scalar(float x) noexcept {
     float r0 = x;
     float r5 = 0.0f;
     float r1 = 0.0f;
     float r2 = 0.0f;
     float r3 = 0.0f;
-    const float c0 = -2.86876512f; // 0xc03799d9
-    const float c1 = -0.716259599f; // 0xbf375cca
-    const float c2 = -1.68310308f; // 0xbfd76fec
-    const float c3 = 0.0509118102f; // 0x3d5088e7
-    const float c5 = 0.999839604f; // 0x3f7ff57d
+    const float c0 = -2.86855292f; // 0xc037965f
+    const float c1 = -0.717363238f; // 0xbf37a51e
+    const float c2 = -1.68014598f; // 0xbfd70f06
+    const float c3 = 0.0526272207f; // 0x3d578fa4
+    const float c5 = 0.99974966f; // 0x3f7fef98
     r1 = x * c0;
     r1 = std::nearbyint(r1);
     r2 = x * c2 + c3;
@@ -243,11 +243,11 @@ inline __m256 fast_gelu_tier3_avx2(__m256 x) noexcept {
     __m256 r1 = _mm256_setzero_ps();
     __m256 r2 = _mm256_setzero_ps();
     __m256 r3 = _mm256_setzero_ps();
-    const __m256 c0 = _mm256_set1_ps(-2.86876512f);
-    const __m256 c1 = _mm256_set1_ps(-0.716259599f);
-    const __m256 c2 = _mm256_set1_ps(-1.68310308f);
-    const __m256 c3 = _mm256_set1_ps(0.0509118102f);
-    const __m256 c5 = _mm256_set1_ps(0.999839604f);
+    const __m256 c0 = _mm256_set1_ps(-2.86855292f);
+    const __m256 c1 = _mm256_set1_ps(-0.717363238f);
+    const __m256 c2 = _mm256_set1_ps(-1.68014598f);
+    const __m256 c3 = _mm256_set1_ps(0.0526272207f);
+    const __m256 c5 = _mm256_set1_ps(0.99974966f);
     const __m256 two = _mm256_set1_ps(2.0f);
     r1 = _mm256_mul_ps(x, c0);
     r1 = _mm256_round_ps(r1, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
@@ -281,11 +281,11 @@ inline __m512 fast_gelu_tier3_avx512(__m512 x) noexcept {
     __m512 r1 = _mm512_setzero_ps();
     __m512 r2 = _mm512_setzero_ps();
     __m512 r3 = _mm512_setzero_ps();
-    const __m512 c0 = _mm512_set1_ps(-2.86876512f);
-    const __m512 c1 = _mm512_set1_ps(-0.716259599f);
-    const __m512 c2 = _mm512_set1_ps(-1.68310308f);
-    const __m512 c3 = _mm512_set1_ps(0.0509118102f);
-    const __m512 c5 = _mm512_set1_ps(0.999839604f);
+    const __m512 c0 = _mm512_set1_ps(-2.86855292f);
+    const __m512 c1 = _mm512_set1_ps(-0.717363238f);
+    const __m512 c2 = _mm512_set1_ps(-1.68014598f);
+    const __m512 c3 = _mm512_set1_ps(0.0526272207f);
+    const __m512 c5 = _mm512_set1_ps(0.99974966f);
     const __m512 two = _mm512_set1_ps(2.0f);
     r1 = _mm512_mul_ps(x, c0);
     r1 = _mm512_roundscale_ps(r1, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
