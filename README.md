@@ -5,7 +5,7 @@
 Benchmark results are generated from the local Hall of Fame.
 
 <!-- BENCHMARKS_START -->
-## Benchmark results — generated 2026-12-12T05:00:22Z
+## Benchmark results — generated 2026-12-12T05:12:47Z
 
 **Target:** AMD Ryzen 5 7600X / Zen 4 Native AVX-512. Cycles are the optimizer's instruction-cost estimates, not measured hardware cycle counters.
 
@@ -19,7 +19,7 @@ Benchmark results are generated from the local Hall of Fame.
 | fast_rsqrt | Balanced | 11.0 | 0.00014545266011299241% | 0.00028833513677350216% | 0.00018117327927811986 |
 | fast_sigmoid | High-Prec | 13.0 | 3.2850150479061994e-06 abs | 3.0100345611572266e-05 abs | 9.988847688822716e-06 |
 | fast_atan2 | High-Prec | 13.0 | 7.277410662831244e-06 abs | 1.1682510375976562e-05 abs | 8.378685591117574e-06 |
-| fast_hypot | High-Prec | 14.5 | 0.012912112649805844 abs | 0.0624542236328125 abs | 0.025297640395557507 |
+| fast_hypot | High-Prec | 14.5 | 0.0010784293807707727 abs | 0.007238864898681641 abs | 0.0026185382602484895 |
 | fast_pow | High-Prec | 27.5 | 0.0011348675158554687 abs | 0.12579345703125 abs | 0.032299514894704104 |
 | fast_sin_cos | Balanced | 8.0 | 2.7878504975547e-08 abs | 1.1920928955078125e-07 abs | 5.071120111935556e-08 |
 | fast_cbrt | High-Prec | 14.0 | 7.948065692841902e-06% | 3.532554907384064e-05% | 1.4792436538091587e-05 |
@@ -41,7 +41,7 @@ Composite score = `0.75 × mean error + 0.25 × max error`; lower is better. Err
 | --- | ---: | ---: | ---: | --- | --- |
 | fast_atan2 | 13.0 | 7.277410662831244e-06 abs | 1.1682510375976562e-05 abs | CodeReview SE AVX approximation: about 0.0002 rad maximum absolute error; author reports under 0.1 degree | [CodeReview SE](https://codereview.stackexchange.com/questions/174617/avx-assembly-for-fast-atan2-approximation) |
 | fast_atan2 | 13.0 | 7.277410662831244e-06 abs | 1.1682510375976562e-05 abs | mazzo.li vectorized atan2 auto_1: 0.000109283 degree maximum error; 8.29 cycles per element on Xeon W-2145 | [mazzo.li](https://mazzo.li/posts/vectorized-atan2.html) |
-| fast_hypot | 14.5 | 0.012912112649805844 abs | 0.0624542236328125 abs | Alpha-Max-Plus-Beta-Min: 2.41% mean and 3.96% maximum relative error for the optimum alpha/beta coefficients | [Alpha-max-plus-beta-min algorithm](https://en.wikipedia.org/wiki/Alpha_max_plus_beta_min_algorithm) |
+| fast_hypot | 14.5 | 0.0010784293807707727 abs | 0.007238864898681641 abs | Alpha-Max-Plus-Beta-Min: 2.41% mean and 3.96% maximum relative error for the optimum alpha/beta coefficients | [Alpha-max-plus-beta-min algorithm](https://en.wikipedia.org/wiki/Alpha_max_plus_beta_min_algorithm) |
 | fast_pow | 27.5 | 0.0011348675158554687 abs | 0.12579345703125 abs | PJRC bit-hack: 4% to 8% error (legacy local claim; underlying PJRC source was not verified) | Legacy report entry; no matching PJRC source was verified |
 | fast_pow | 27.5 | 0.0011348675158554687 abs | 0.12579345703125 abs | HXA7241 table approximation: mean error below 0.01%; maximum error below 0.02%; 8 KiB table at precision 11 | [HXA7241 source](https://github.com/hxa7241/powfast/blob/master/fast-pow-adjustable_hxa7241_2007.html) |
 | fast_rsqrt | 11.0 | 0.00014545266011299241% | 0.00028833513677350216% | `_mm512_rsqrt14_ps` plus one Newton–Raphson step: initial intrinsic error below 0.006103515625%; ideal-arithmetic NR residual below 5.588049134520255e-7%; floating-point rounding is excluded | [VRSQRT14PS instruction reference](https://www.felixcloutier.com/x86/vrsqrt14ps) |
