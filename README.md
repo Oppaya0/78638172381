@@ -5,7 +5,7 @@
 Benchmark results are generated from the local Hall of Fame.
 
 <!-- BENCHMARKS_START -->
-## Benchmark results — generated 2026-12-12T07:19:31Z
+## Benchmark results — generated 2026-12-12T07:30:05Z
 
 **Target:** AMD Ryzen 5 7600X / Zen 4 Native AVX-512. Cycles are the optimizer's instruction-cost estimates, not measured hardware cycle counters.
 
