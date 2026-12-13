@@ -11,17 +11,18 @@ inline float fast_gelu_tier1_scalar(float x) noexcept {
     float r5 = 0.0f;
     float r1 = 0.0f;
     float r2 = 0.0f;
-    const float c0 = 0.751005173f; // 0x3f4041e0
-    const float c1 = -0.448949814f; // 0xbee5dcc0
-    const float c2 = -0.491698027f; // 0xbefbbfd8
-    const float c3 = -0.0731189847f; // 0xbd95bf68
-    const float c4 = 0.109533533f; // 0x3de0531e
-    const float c5 = 16516.2734f; // 0x4681088c
-    r1 = std::fmax(x, c3);
-    r2 = c4 * c2 + r1;
-    r0 = std::fmin(x, c0);
-    r1 = x * c1 + r0;
-    r0 = r1 * c3 + r2;
+    // Phi(-a) deg5 on [0,4] (maxabs ~2.8e-3); gelu=x*Phi(x), exact 0 at 0.
+    const float a0 = 0.5f, a1 = -0.416899177f, a2 = 0.0279148479f;
+    const float a3 = 0.0671075237f, a4 = -0.0229270469f, a5 = 0.00224232377f;
+    float ax = std::fabs(x);
+    float ac = std::fmin(ax, 4.0f);
+    float s = a5; s = s * ac + a4; s = s * ac + a3; s = s * ac + a2;
+    s = s * ac + a1; s = s * ac + a0;
+    float Phi = (x >= 0.0f) ? (1.0f - s) : s;
+    if (ax > 4.0f) Phi = (x >= 0.0f) ? 1.0f : 0.0f;
+    r0 = x * Phi;
+    if (x == 0.0f) r0 = 0.0f;
+    (void)r1; (void)r2; (void)r5;
 #ifdef FASTMATH_SAFE_CLAMP
     // Clamp exponent-all-ones return values to signed max finite.
     {
@@ -41,17 +42,20 @@ inline __m256 fast_gelu_tier1_avx2(__m256 x) noexcept {
     __m256 r5 = _mm256_setzero_ps();
     __m256 r1 = _mm256_setzero_ps();
     __m256 r2 = _mm256_setzero_ps();
-    const __m256 c0 = _mm256_set1_ps(0.751005173f);
-    const __m256 c1 = _mm256_set1_ps(-0.448949814f);
-    const __m256 c2 = _mm256_set1_ps(-0.491698027f);
-    const __m256 c3 = _mm256_set1_ps(-0.0731189847f);
-    const __m256 c4 = _mm256_set1_ps(0.109533533f);
-    const __m256 c5 = _mm256_set1_ps(16516.2734f);
-    r1 = _mm256_max_ps(x, c3);
-    r2 = _mm256_fmadd_ps(c4, c2, r1);
-    r0 = _mm256_min_ps(x, c0);
-    r1 = _mm256_fmadd_ps(x, c1, r0);
-    r0 = _mm256_fmadd_ps(r1, c3, r2);
+    const __m256 a0 = _mm256_set1_ps(0.5f), a1 = _mm256_set1_ps(-0.416899177f);
+    const __m256 a2 = _mm256_set1_ps(0.0279148479f), a3 = _mm256_set1_ps(0.0671075237f);
+    const __m256 a4 = _mm256_set1_ps(-0.0229270469f), a5 = _mm256_set1_ps(0.00224232377f);
+    const __m256 zero = _mm256_setzero_ps(), one = _mm256_set1_ps(1.0f);
+    __m256 ax = _mm256_andnot_ps(_mm256_set1_ps(-0.0f), x);
+    __m256 ac = _mm256_min_ps(ax, _mm256_set1_ps(4.0f));
+    __m256 s = a5; s = _mm256_fmadd_ps(s, ac, a4); s = _mm256_fmadd_ps(s, ac, a3);
+    s = _mm256_fmadd_ps(s, ac, a2); s = _mm256_fmadd_ps(s, ac, a1); s = _mm256_fmadd_ps(s, ac, a0);
+    __m256 neg = _mm256_cmp_ps(x, zero, _CMP_LT_OQ);
+    __m256 Phi = _mm256_blendv_ps(_mm256_sub_ps(one, s), s, neg);
+    __m256 big = _mm256_cmp_ps(ax, _mm256_set1_ps(4.0f), _CMP_GT_OQ);
+    Phi = _mm256_blendv_ps(Phi, _mm256_blendv_ps(one, zero, neg), big);
+    r0 = _mm256_mul_ps(x, Phi);
+    r0 = _mm256_blendv_ps(r0, zero, _mm256_cmp_ps(x, zero, _CMP_EQ_OQ));
 #ifdef FASTMATH_SAFE_CLAMP
     // Clamp exponent-all-ones return values to signed max finite.
     {
@@ -72,17 +76,21 @@ inline __m512 fast_gelu_tier1_avx512(__m512 x) noexcept {
     __m512 r5 = _mm512_setzero_ps();
     __m512 r1 = _mm512_setzero_ps();
     __m512 r2 = _mm512_setzero_ps();
-    const __m512 c0 = _mm512_set1_ps(0.751005173f);
-    const __m512 c1 = _mm512_set1_ps(-0.448949814f);
-    const __m512 c2 = _mm512_set1_ps(-0.491698027f);
-    const __m512 c3 = _mm512_set1_ps(-0.0731189847f);
-    const __m512 c4 = _mm512_set1_ps(0.109533533f);
-    const __m512 c5 = _mm512_set1_ps(16516.2734f);
-    r1 = _mm512_max_ps(x, c3);
-    r2 = _mm512_fmadd_ps(c4, c2, r1);
-    r0 = _mm512_min_ps(x, c0);
-    r1 = _mm512_fmadd_ps(x, c1, r0);
-    r0 = _mm512_fmadd_ps(r1, c3, r2);
+    const __m512 a0 = _mm512_set1_ps(0.5f), a1 = _mm512_set1_ps(-0.416899177f);
+    const __m512 a2 = _mm512_set1_ps(0.0279148479f), a3 = _mm512_set1_ps(0.0671075237f);
+    const __m512 a4 = _mm512_set1_ps(-0.0229270469f), a5 = _mm512_set1_ps(0.00224232377f);
+    const __m512 zero = _mm512_setzero_ps(), one = _mm512_set1_ps(1.0f);
+    __m512 ax = _mm512_andnot_ps(_mm512_set1_ps(-0.0f), x);
+    __m512 ac = _mm512_min_ps(ax, _mm512_set1_ps(4.0f));
+    __m512 s = a5; s = _mm512_fmadd_ps(s, ac, a4); s = _mm512_fmadd_ps(s, ac, a3);
+    s = _mm512_fmadd_ps(s, ac, a2); s = _mm512_fmadd_ps(s, ac, a1); s = _mm512_fmadd_ps(s, ac, a0);
+    __mmask16 neg = _mm512_cmplt_ps_mask(x, zero);
+    __m512 Phi = _mm512_mask_blend_ps(neg, _mm512_sub_ps(one, s), s);
+    __mmask16 big = _mm512_cmp_ps_mask(ax, _mm512_set1_ps(4.0f), _CMP_GT_OQ);
+    __m512 asym = _mm512_mask_blend_ps(neg, one, zero);
+    Phi = _mm512_mask_blend_ps(big, Phi, asym);
+    r0 = _mm512_mul_ps(x, Phi);
+    { __mmask16 zm = _mm512_cmpeq_ps_mask(x, zero); r0 = _mm512_mask_blend_ps(zm, r0, zero); }
 #ifdef FASTMATH_SAFE_CLAMP
     // Clamp exponent-all-ones return values to signed max finite.
     {
