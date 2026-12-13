@@ -5,7 +5,7 @@
 #include <cstring>
 #include <immintrin.h>
 
-// Balanced (6..12 тактов) | Cycles: 8 | Mean: 2.7878504975547001e-08 abs | Max: 1.1920928955078125e-07 abs
+// Balanced (6..12 тактов) | Cycles: 8 | Mean: 2.7878504975547001e-08 abs | Max: 1.1920928955078125e-07 abs | Domain: x in [-pi, pi]
 inline void fast_sin_cos_tier2_scalar(float x, float* out_sin, float* out_cos) noexcept {
     float r0 = x;
     float r1 = 0.0f;

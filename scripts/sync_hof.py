@@ -15,22 +15,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 from src.codegen import sanitize_cpp_header
 from scripts.generate_report import generate_report
+from scripts.presets import LEGACY_TIER_NUMBERS, PERCENT_PRESETS, entry_unit
 
 SUBPROCESS_CREATION_FLAGS = (
     subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 )
 
 DEFAULT_REPO_URL = "https://raw.githubusercontent.com/Oppaya0/78638172381/main/hall_of_fame.json"
-PERCENT_PRESETS = {
-    "fast_exp", "fast_gelu", "fast_silu", "fast_rsqrt", "fast_sigmoid",
-    "fast_cbrt", "fast_log",
-}
-LEGACY_TIER_NUMBERS = {
-    "fast_exp": {1, 3},
-    "fast_sigmoid": {2},
-    "fast_silu": {2, 3},
-    "fast_pow": {1, 2},
-}
 HEADER_PREAMBLE = (
     "// Hall-of-Fame kernels\n"
     "#pragma once\n"
@@ -39,6 +30,29 @@ HEADER_PREAMBLE = (
     "#include <cstring>\n"
     "#include <immintrin.h>\n"
 )
+
+# Validated domains from src/config.py (evolution/exam domain per preset).
+PRESET_DOMAINS = {
+    "fast_exp": "x in [-10, 0]",
+    "fast_gelu": "x in [-4, 4]",
+    "fast_silu": "x in [-6, 6]",
+    "fast_rsqrt": "x in [0.01, 1000]",
+    "fast_sigmoid": "x in [-8, 8]",
+    "fast_atan2": "x, y in [-10, 10]",
+    "fast_sin_cos": "x in [-pi, pi]",
+    "fast_cbrt": "x in [1e-6, 1e6]",
+    "fast_log": "x in [1e-6, 1e6]",
+    "fast_pow": "x in [0.1, 10], y in [-3, 3]",
+    "fast_hypot": "x, y in [-100, 100]",
+    "fast_inv_sqrt_rsqrt": "x in [1e-4, 1e4]",
+    "fast_exp_decay": "x in [0, 20]",
+    "fast_smoothstep_hermite": "x in [0, 1]",
+    "fast_quat_slerp_approx": "x in [0, 1], y in [0, 1]",
+    "fast_gravity_falloff": "x in [0, 100]",
+    "fast_gaussian": "x in [-4, 4]",
+    "fast_erf": "x in [-4, 4]",
+    "fast_bessel_j0": "x in [0, 15]",
+}
 
 
 def _run_git(args, cwd, timeout=5):
@@ -162,7 +176,7 @@ def _record_score(preset, entry):
 def _within_error_gate(preset, entry):
     if not isinstance(entry, dict):
         return False
-    unit = entry.get("unit", "%" if preset in PERCENT_PRESETS else "abs")
+    unit = entry_unit(preset, entry)
     if unit not in {"%", "abs"}:
         return False
     try:
@@ -256,7 +270,7 @@ def write_preset_header(preset, tiers, output_dir=None):
         best_by_tier.values(),
         key=lambda item: (tier_order.get(item[1].split(" ", 1)[0], 3), item[1]),
     ), 1):
-        unit = entry.get("unit", "%" if preset in PERCENT_PRESETS else "abs")
+        unit = entry_unit(preset, entry)
         mean_label = "Mean Err" if unit == "%" else "Mean"
         max_label = "Max Err" if unit == "%" else "Max"
         unit_suffix = "%" if unit == "%" else " abs"
@@ -275,6 +289,9 @@ def write_preset_header(preset, tiers, output_dir=None):
             f"{preset}_tier{canonical_index}_",
             cpp,
         )
+        domain = PRESET_DOMAINS.get(preset)
+        if domain:
+            comment += f" | Domain: {domain}"
         blocks.append(f"{comment}\n{cpp}\n")
 
     _atomic_write(output_path, "\n".join(blocks))

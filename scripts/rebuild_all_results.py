@@ -9,19 +9,11 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
-from scripts.presets import PRESETS
+from scripts.presets import PRESETS, LEGACY_TIER_NUMBERS, PERCENT_PRESETS, entry_unit, error_limit_for_unit
 
 QUICK_OPTIMIZE_PRESETS = {
     "fast_exp", "fast_pow", "fast_atan2",
     "fast_sin_cos", "fast_cbrt", "fast_log",
-}
-PERCENT_PRESETS = {"fast_exp", "fast_gelu", "fast_silu", "fast_rsqrt", "fast_sigmoid", "fast_cbrt", "fast_log"}
-MAX_ERROR_LIMITS = {"%": 5.0, "abs": 0.5}
-LEGACY_TIER_NUMBERS = {
-    "fast_exp": {1, 3},
-    "fast_sigmoid": {2},
-    "fast_silu": {2, 3},
-    "fast_pow": {1, 2},
 }
 TIER_COMMENT = re.compile(
     r"^\s*//\s*(?P<tier>[^|\r\n]+?)\s*\|\s*"
@@ -29,7 +21,7 @@ TIER_COMMENT = re.compile(
     r"Mean(?: Err)?:\s*(?P<mean>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*"
     r"(?P<mean_unit>%|abs)?\s*\|\s*"
     r"Max(?: Err)?:\s*(?P<max>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*"
-    r"(?P<max_unit>%|abs)?\s*$"
+    r"(?P<max_unit>%|abs)?(?:\s*\|\s*Domain:[^\r\n]*)?\s*$"
 )
 
 
@@ -50,8 +42,7 @@ def _score(entry):
 
 
 def _error_limit(entry, preset):
-    unit = entry.get("unit", "%" if preset in PERCENT_PRESETS else "abs")
-    return MAX_ERROR_LIMITS.get(unit, -1)
+    return error_limit_for_unit(entry_unit(preset, entry))
 
 
 def _legacy_tier_number(name):
@@ -141,42 +132,25 @@ def _merge_record(records, tier, entry):
 
 
 def _run_quick_main(preset, root):
-    runner = f"""
-import src.config as config
-from pathlib import Path
-import re
-source = Path(config.__file__).read_text(encoding="utf-8")
-source, replacements = re.subn(
-    r'^ACTIVE_PRESET\\s*=\\s*["\\'][^"\\']+["\\']\\s*$',
-    'ACTIVE_PRESET = "{preset}"',
-    source,
-    count=1,
-    flags=re.MULTILINE,
-)
-if replacements != 1:
-    raise RuntimeError("Could not select preset {preset!r} in config.py")
-exec(compile(source, str(config.__file__), "exec"), config.__dict__)
-config.GENERATIONS = 50
-config.MIGRATION_INTERVAL = 25
-config.ISLAND_POP = 64
-config.TRAIN_SAMPLES = 256
-config.POLISH_SAMPLES = 512
-config.VAL_SAMPLES = 1_000_000
+    runner = """
 import scripts.sync_hof as sync_hof
-sync_hof.sync_from_github = lambda *args, **kwargs: {{}}
+sync_hof.sync_from_github = lambda *args, **kwargs: {}
 import main
-main.sync_from_github = lambda *args, **kwargs: {{}}
+main.sync_from_github = lambda *args, **kwargs: {}
 main.run_evolution(seed=2026)
 """
-    with tempfile.TemporaryDirectory(prefix=f"numba-{preset}-") as cache_dir:
-        environment = os.environ.copy()
-        environment["NUMBA_CACHE_DIR"] = cache_dir
-        result = subprocess.run(
-            [sys.executable, "-c", runner],
-            cwd=root,
-            env=environment,
-            check=False,
-        )
+    cache_dir = root / ".numba_cache" / f"{preset}-quick-v1"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    environment = os.environ.copy()
+    environment["NUMBA_CACHE_DIR"] = str(cache_dir)
+    environment["GP_PRESET"] = preset
+    environment["GP_QUICK"] = "1"
+    result = subprocess.run(
+        [sys.executable, "-c", runner],
+        cwd=root,
+        env=environment,
+        check=False,
+    )
     if result.returncode:
         raise RuntimeError(f"Quick main.py pass failed for {preset} with exit code {result.returncode}")
     if not (root / "include" / f"{preset}_kernels.hpp").is_file():
@@ -194,6 +168,15 @@ def rebuild(root=None, run_missing=True):
 
     _prune_legacy_tiers(hall_of_fame)
     pruned_count = 0
+    # Safety (finding #2): timestamped backup before any destructive prune/delete.
+    import shutil as _shutil
+    from datetime import datetime, timezone as _tz
+    _bak = root / f".rebuild_backup_{datetime.now(_tz.utc).strftime('%Y%m%dT%H%M%SZ')}"
+    _bak.mkdir(exist_ok=True)
+    _shutil.copy2(hof_path, _bak / "hall_of_fame.json")
+    if include_dir.is_dir():
+        _shutil.copytree(include_dir, _bak / "include", dirs_exist_ok=True)
+    print(f"Backup written to {_bak}")
     include_dir.mkdir(parents=True, exist_ok=True)
     for preset in sorted(QUICK_OPTIMIZE_PRESETS):
         records = hall_of_fame.get(preset)

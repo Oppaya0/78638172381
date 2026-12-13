@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
-from scripts.presets import PRESETS
+from scripts.presets import PRESETS, PERCENT_PRESETS, entry_unit, error_limit_for_unit
 
 
 TARGET_ARCHITECTURE = "AMD Ryzen 5 7600X / Zen 4 Native AVX-512"
@@ -113,9 +113,6 @@ BASELINES = (
     ),
 )
 
-PERCENT_PRESETS = {"fast_exp", "fast_gelu", "fast_silu", "fast_rsqrt", "fast_sigmoid", "fast_cbrt", "fast_log"}
-
-
 def _finite_number(value):
     try:
         number = float(value)
@@ -148,8 +145,8 @@ def _best_record(tiers, preset):
         cycles = _finite_number(entry.get("cyc"))
         if mean is None or maximum is None or cycles is None:
             continue
-        unit = entry.get("unit", "%" if preset in PERCENT_PRESETS else "abs")
-        error_limit = 5.0 if unit == "%" else 0.5 if unit == "abs" else -1
+        unit = entry_unit(preset, entry)
+        error_limit = error_limit_for_unit(unit)
         if mean < 0 or maximum < 0 or maximum > error_limit:
             continue
         score = 0.75 * mean + 0.25 * maximum

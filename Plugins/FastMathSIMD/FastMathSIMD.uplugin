@@ -1,0 +1,35 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "1.0.0",
+  "FriendlyName": "FastMath SIMD",
+  "Description": "Runtime-dispatched scalar, AVX2, and AVX-512 math kernels.",
+  "Category": "Math",
+  "CanContainContent": false,
+  "Modules": [
+    {
+      "Name": "FastMathSIMD",
+      "Type": "Runtime",
+      "LoadingPhase": "PreDefault",
+      "PlatformAllowList": [
+        "Win64"
+      ]
+    },
+    {
+      "Name": "FastMathSIMDAVX2",
+      "Type": "Runtime",
+      "LoadingPhase": "PreDefault",
+      "PlatformAllowList": [
+        "Win64"
+      ]
+    },
+    {
+      "Name": "FastMathSIMDAVX512",
+      "Type": "Runtime",
+      "LoadingPhase": "PreDefault",
+      "PlatformAllowList": [
+        "Win64"
+      ]
+    }
+  ]
+}

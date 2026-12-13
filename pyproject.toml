@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kernel-crafter"
+version = "6.3.0"
+requires-python = ">=3.11,<3.16"
+dependencies = [
+    "numpy>=1.26,<3",
+    "numba>=0.60,<0.72",
+    "scipy>=1.13,<2",
+    "pillow>=10,<14",
+]
+
+[project.optional-dependencies]
+tray = ["pystray>=0.19"]
+
+[tool.setuptools]
+py-modules = []
+packages = ["src", "scripts", "tests"]

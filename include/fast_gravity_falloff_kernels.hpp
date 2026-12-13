@@ -5,16 +5,16 @@
 #include <cstring>
 #include <immintrin.h>
 
-// High-Prec (12..22 тактов) | Cycles: 17.5 | Mean Err: 8.3984405136752282e-06% | Max Err: 4.6932183932860693e-05%
+// High-Prec (12..22 тактов) | Cycles: 17.5 | Mean Err: 8.4231129671995076e-06% | Max Err: 4.6272661891559323e-05% | Domain: x in [0, 100]
 inline float fast_gravity_falloff_tier3_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
     float r2 = 0.0f;
     float r3 = 0.0f;
-    const float c0 = 1.28315668e+19f; // 0x5f3212e2
-    const float c1 = -0.499960482f; // 0xbefffad2
+    const float c0 = 1.33743033e+19f; // 0x5f399b12
+    const float c1 = -0.499974877f; // 0xbefffcb5
     const float c2 = 1.5f; // 0x3fc00000
-    const float c3 = 0.00999999978f; // 0x3c23d70a
+    const float c3 = 0.00999999885f; // 0x3c23d709
     const float c4 = -0.5f; // 0xbf000000
     std::int32_t ia, ib, ir;
     r1 = x + c3;
@@ -57,10 +57,10 @@ inline __m256 fast_gravity_falloff_tier3_avx2(__m256 x) noexcept {
     __m256 r1 = _mm256_setzero_ps();
     __m256 r2 = _mm256_setzero_ps();
     __m256 r3 = _mm256_setzero_ps();
-    const __m256 c0 = _mm256_set1_ps(1.28315668e+19f);
-    const __m256 c1 = _mm256_set1_ps(-0.499960482f);
+    const __m256 c0 = _mm256_set1_ps(1.33743033e+19f);
+    const __m256 c1 = _mm256_set1_ps(-0.499974877f);
     const __m256 c2 = _mm256_set1_ps(1.5f);
-    const __m256 c3 = _mm256_set1_ps(0.00999999978f);
+    const __m256 c3 = _mm256_set1_ps(0.00999999885f);
     const __m256 c4 = _mm256_set1_ps(-0.5f);
     r1 = _mm256_add_ps(x, c3);
     {
@@ -103,10 +103,10 @@ inline __m512 fast_gravity_falloff_tier3_avx512(__m512 x) noexcept {
     __m512 r1 = _mm512_setzero_ps();
     __m512 r2 = _mm512_setzero_ps();
     __m512 r3 = _mm512_setzero_ps();
-    const __m512 c0 = _mm512_set1_ps(1.28315668e+19f);
-    const __m512 c1 = _mm512_set1_ps(-0.499960482f);
+    const __m512 c0 = _mm512_set1_ps(1.33743033e+19f);
+    const __m512 c1 = _mm512_set1_ps(-0.499974877f);
     const __m512 c2 = _mm512_set1_ps(1.5f);
-    const __m512 c3 = _mm512_set1_ps(0.00999999978f);
+    const __m512 c3 = _mm512_set1_ps(0.00999999885f);
     const __m512 c4 = _mm512_set1_ps(-0.5f);
     r1 = _mm512_add_ps(x, c3);
     {

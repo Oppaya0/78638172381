@@ -4,8 +4,12 @@ import time
 import random
 from pathlib import Path
 from .config import PRESET_NAME, USE_ABS_ERROR
-from main import run_evolution
-from scripts.sync_hof import _record_score
+try:
+    from main import run_evolution
+    from scripts.sync_hof import _record_score
+except ImportError:  # installed layout (src/ on path directly)
+    from main import run_evolution  # type: ignore
+    from sync_hof import _record_score  # type: ignore
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 HOF_FILE = PROJECT_ROOT / "hall_of_fame.json"
@@ -15,7 +19,7 @@ DEFAULT_META = {
     "mut_lo": 0.05,
     "mut_hi": 0.35,
     "macro_prob": 0.18,
-    "skel_prob": 0.30,
+    "skel_prob": 0.25,
     "edge_ratio": 0.16,
     "stagnation_limit": 100
 }

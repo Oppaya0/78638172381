@@ -5,7 +5,7 @@
 #include <cstring>
 #include <immintrin.h>
 
-// Balanced (6..12 тактов) | Cycles: 11.5 | Mean Err: 0.00018349725168496434% | Max Err: 0.00055643170129667137%
+// Balanced (6..12 тактов) | Cycles: 11.5 | Mean Err: 0.00018349725168496434% | Max Err: 0.00055643170129667137% | Domain: x in [-10, 0]
 inline float fast_exp_tier2_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;

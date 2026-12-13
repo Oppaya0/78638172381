@@ -5,7 +5,7 @@
 #include <cstring>
 #include <immintrin.h>
 
-// High-Prec (12..22 тактов) | Cycles: 13 | Mean: 7.2774106628312442e-06 abs | Max: 1.1682510375976562e-05 abs
+// High-Prec (12..22 тактов) | Cycles: 13 | Mean: 7.2774106628312442e-06 abs | Max: 1.1682510375976562e-05 abs | Domain: x, y in [-10, 10]
 inline float fast_atan2_tier3_scalar(float x, float y) noexcept {
     float r0 = x;
     {

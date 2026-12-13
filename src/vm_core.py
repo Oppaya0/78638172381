@@ -66,6 +66,14 @@ def i2f(val: np.int32) -> np.float32:
     return np.int32(val).view(np.float32)
 
 @njit(inline='always')
+def clamp_finite_i2f(bits: np.int32) -> np.float32:
+    # Mirror generated code: exponent-all-ones -> signed FLT_MAX.
+    u = np.int32(bits).view(np.uint32)
+    if (u & np.uint32(0x7f800000)) == np.uint32(0x7f800000):
+        u = (u & np.uint32(0x80000000)) | np.uint32(0x7f7fffff)
+    return np.uint32(u).view(np.float32)
+
+@njit(inline='always')
 def get_val(idx: int, r0, r1, r2, r3, r4, r5, c0, c1, c2, c3, c4, c5) -> np.float32:
     if idx == 0: return r0
     if idx == 1: return r1
@@ -161,13 +169,16 @@ def _eval_program_pair(prog: np.ndarray, consts: np.ndarray, x: np.float32, y: n
         elif op == OP_ABS: res = abs(v1)
         elif op == OP_MIN: res = v1 if v1 < v2 else v2
         elif op == OP_MAX: res = v1 if v1 > v2 else v2
-        elif op == OP_BIT_MAGIC: res = i2f(f2i(v2) - (f2i(v1) >> np.int32(1)))
-        elif op == OP_BIT_XOR: res = i2f(f2i(v1) ^ f2i(v2))
-        elif op == OP_BIT_AND: res = i2f(f2i(v1) & f2i(v2))
-        elif op == OP_SHR1: res = i2f(f2i(v1) >> np.int32(1))
+        elif op == OP_BIT_MAGIC: res = clamp_finite_i2f(f2i(v2) - (f2i(v1) >> np.int32(1)))
+        elif op == OP_BIT_XOR: res = clamp_finite_i2f(f2i(v1) ^ f2i(v2))
+        elif op == OP_BIT_AND: res = clamp_finite_i2f(f2i(v1) & f2i(v2))
+        elif op == OP_SHR1: res = clamp_finite_i2f(f2i(v1) >> np.int32(1))
         elif op == OP_CVT_F2I:
-            if -2147483000.0 <= v1 <= 2147483000.0: res = i2f(np.int32(v1))
-            else: return np.float32(np.nan), np.float32(np.nan)
+            # Match scalar codegen: in-range -> trunc int bits, else 0.0f (then clamp).
+            if np.isfinite(v1) and -2147483648.0 <= float(v1) < 2147483648.0:
+                res = clamp_finite_i2f(np.int32(v1))
+            else:
+                res = np.float32(0.0)
         elif op == OP_CVT_I2F: res = np.float32(f2i(v1))
         elif op == OP_FREXP_EXP:
             magnitude = abs(v1)
@@ -202,14 +213,11 @@ def _eval_program_pair(prog: np.ndarray, consts: np.ndarray, x: np.float32, y: n
         elif op == OP_SINCOS:
             res, r1 = _sincos_reduced(v1)
         elif op == OP_CBRT_SEED:
-            magnitude_bits = f2i(abs(v1))
-            if magnitude_bits == 0:
-                res = np.float32(0.0)
-            else:
-                estimate_bits = magnitude_bits // np.int32(3) + np.int32(0x2a5137a0)
-                res = i2f(estimate_bits)
-                if v1 < np.float32(0.0):
-                    res = i2f(f2i(res) | np.int32(-2147483648))
+            # Match codegen: sign bit preserved (incl. -0.0), |x| bits /3 + seed.
+            sign = f2i(v1) & np.int32(-2147483648)
+            magnitude_bits = f2i(abs(v1)) & np.int32(0x7fffffff)
+            estimate_bits = magnitude_bits // np.int32(3) + np.int32(0x2a5137a0)
+            res = i2f((estimate_bits & np.int32(0x7fffffff)) | sign)
         elif op == OP_ATAN2:
             res = _atan2_octant(v1, v2)
 
@@ -620,4 +628,11 @@ def run_million_exam(prog, consts, X_val, Y_val, Z_val):
             zt = float(Z_val[i])
             errs[i] = abs(float(pred) - zt) if USE_ABS_ERROR else (abs(float(pred) - zt) / max(abs(zt), 1e-3))
     f = 100.0 if not USE_ABS_ERROR else 1.0
-    return np.mean(errs) * f, np.max(errs) * f
+    mean = np.mean(errs) * f
+    mx = np.max(errs) * f
+    # NaN errors poison the mean/max; map them to inf (matches DLL exam + evaluators).
+    if mean != mean:
+        mean = np.inf
+    if mx != mx or mx == -np.inf:
+        mx = np.inf
+    return mean, mx

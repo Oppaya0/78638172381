@@ -5,7 +5,7 @@
 #include <cstring>
 #include <immintrin.h>
 
-// Ultra-Fast (<= 6 тактов) | Cycles: 3.5 | Mean: 0 abs | Max: 0 abs
+// Ultra-Fast (<= 6 тактов) | Cycles: 3.5 | Mean: 0 abs | Max: 0 abs | Domain: x in [0, 1]
 inline float fast_smoothstep_hermite_tier1_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;

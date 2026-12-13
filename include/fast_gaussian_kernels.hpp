@@ -5,7 +5,7 @@
 #include <cstring>
 #include <immintrin.h>
 
-// Ultra-Fast (<= 6 тактов) | Cycles: 5 | Mean: 0.018812370790758055 abs | Max: 0.05844348669052124 abs
+// Ultra-Fast (<= 6 тактов) | Cycles: 5 | Mean: 0.018812370790758055 abs | Max: 0.05844348669052124 abs | Domain: x in [-4, 4]
 inline float fast_gaussian_tier1_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
@@ -84,7 +84,7 @@ inline __m512 fast_gaussian_tier1_avx512(__m512 x) noexcept {
 }
 #endif
 
-// Balanced (6..12 тактов) | Cycles: 7 | Mean: 0.012838025250206934 abs | Max: 0.023066096007823944 abs
+// Balanced (6..12 тактов) | Cycles: 7 | Mean: 0.012838025250206934 abs | Max: 0.023066096007823944 abs | Domain: x in [-4, 4]
 inline float fast_gaussian_tier2_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;

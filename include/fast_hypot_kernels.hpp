@@ -5,7 +5,7 @@
 #include <cstring>
 #include <immintrin.h>
 
-// Balanced (6..12 тактов) | Cycles: 10.5 | Mean: 0.028587252242252229 abs | Max: 0.08063507080078125 abs
+// Balanced (6..12 тактов) | Cycles: 10.5 | Mean: 0.028587252242252229 abs | Max: 0.08063507080078125 abs | Domain: x, y in [-100, 100]
 inline float fast_hypot_tier2_scalar(float x, float y) noexcept {
     float r0 = x;
     float r1 = 0.0f;
@@ -104,7 +104,7 @@ inline __m512 fast_hypot_tier2_avx512(__m512 x, __m512 y) noexcept {
 }
 #endif
 
-// High-Prec (12..22 тактов) | Cycles: 14.5 | Mean: 0.0010784293807707727 abs | Max: 0.0072388648986816406 abs
+// High-Prec (12..22 тактов) | Cycles: 14.5 | Mean: 0.0010784293807707727 abs | Max: 0.0072388648986816406 abs | Domain: x, y in [-100, 100]
 inline float fast_hypot_tier3_scalar(float x, float y) noexcept {
     float r0 = x;
     float r1 = 0.0f;

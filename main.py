@@ -361,9 +361,12 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
     print("[*] Фаза 1: Универсальная каскадная эволюция...")
     for gen in range(0, GENERATIONS, MIGRATION_INTERVAL):
         evolve_islands_step(progs, consts, fitness, mut_rates, locked, macro_prob, X_train, Y_train, Z_train, MIGRATION_INTERVAL * ISLAND_POP, gen * 100 + seed)
-        for gs in (0, 4, 8):
-            for off in range(4):
-                i, ni = gs + off, gs + ((off + 1) % 4)
+        group_size = 4
+        for gs in range(0, NUM_ISLANDS, group_size):
+            for off in range(group_size):
+                i, ni = gs + off, gs + ((off + 1) % group_size)
+                if ni >= NUM_ISLANDS:
+                    continue
                 bi, wn = np.argmin(fitness[i]), np.argmax(fitness[ni])
                 progs[ni, wn], consts[ni, wn], fitness[ni, wn] = progs[i, bi].copy(), consts[i, bi].copy(), fitness[i, bi]
 
@@ -374,8 +377,9 @@ def run_evolution(meta_params=None, save_hpp=True, seed=42):
             stag_gens += MIGRATION_INTERVAL
 
         if stag_gens >= stagnation_limit:
-            print(f"    [!] Стагнация ({stag_gens} пок.) -> перезасев островов 4..11...")
-            _init_population(rng, progs[4:], consts[4:], fitness[4:], X_train, Y_train, Z_train, skel_prob)
+            reseed_from = max(1, NUM_ISLANDS // 3)
+            print(f"    [!] Стагнация ({stag_gens} пок.) -> перезасев островов {reseed_from}..{NUM_ISLANDS - 1}...")
+            _init_population(rng, progs[reseed_from:], consts[reseed_from:], fitness[reseed_from:], X_train, Y_train, Z_train, skel_prob)
             stag_gens = 0
 
         if (gen + MIGRATION_INTERVAL) % 200 == 0:

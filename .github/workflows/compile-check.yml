@@ -1,0 +1,48 @@
+name: Compile-check generated kernels
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'include/**'
+      - 'src/codegen.py'
+      - 'src/vm_engine.cpp'
+      - 'Plugins/FastMathSIMD/**'
+      - '.github/workflows/compile-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Syntax-compile every kernel header (AVX-512)
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $fail = 0
+          Get-ChildItem include\*_kernels.hpp | ForEach-Object {
+            $cpp = Join-Path $env:TEMP ($_.BaseName + '.cpp')
+            "#include `"$($_.FullName)`"`nint main(){return 0;}" | Set-Content -LiteralPath $cpp -Encoding utf8
+            cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul 2>&1 && cl /nologo /Zs /std:c++17 /EHsc /arch:AVX512 `"$cpp`""
+            if ($LASTEXITCODE -ne 0) { Write-Host "FAIL $($_.Name)"; $fail = 1 }
+          }
+          if ($fail -ne 0) { exit 1 }
+      - name: Build C++ VM engine DLL
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /O2 /arch:AVX512 /openmp /LD src\vm_engine.cpp /Fe:src\vm_engine.dll"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Standalone plugin test
+        if: hashFiles('Plugins/FastMathSIMD/Tests/test_plugin_standalone.cpp') != ''
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /EHsc /arch:AVX512 Plugins\FastMathSIMD\Tests\test_plugin_standalone.cpp /I Plugins\FastMathSIMD\Source\FastMathSIMD\Public /I Plugins\FastMathSIMD\Source\FastMathSIMD\Private\Kernels /Fe:test_plugin_standalone.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Test-Path .\test_plugin_standalone.exe) { & .\test_plugin_standalone.exe; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }

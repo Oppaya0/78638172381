@@ -5,7 +5,7 @@
 #include <cstring>
 #include <immintrin.h>
 
-// Ultra-Fast (<= 6 тактов) | Cycles: 3.5 | Mean Err: 0.00097043242815881973% | Max Err: 0.20366382598876953%
+// Ultra-Fast (<= 6 тактов) | Cycles: 3.5 | Mean Err: 0.00097043242815881973% | Max Err: 0.20366382598876953% | Domain: x in [0.01, 1000]
 inline float fast_rsqrt_tier1_scalar(float x) noexcept {
     float r0 = x;
     float r2 = 0.0f;
@@ -74,7 +74,7 @@ inline __m512 fast_rsqrt_tier1_avx512(__m512 x) noexcept {
 }
 #endif
 
-// Balanced (6..12 тактов) | Cycles: 11 | Mean Err: 0.00014545266011299241% | Max Err: 0.00028833513677350216%
+// Balanced (6..12 тактов) | Cycles: 11 | Mean Err: 0.00014545230081100056% | Max Err: 0.00028833513677350216% | Domain: x in [0.01, 1000]
 inline float fast_rsqrt_tier2_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
@@ -185,7 +185,7 @@ inline __m512 fast_rsqrt_tier2_avx512(__m512 x) noexcept {
 }
 #endif
 
-// High-Prec (12..22 тактов) | Cycles: 14 | Mean Err: 0.00015009075026711953% | Max Err: 0.00027651655504615062%
+// High-Prec (12..22 тактов) | Cycles: 14 | Mean Err: 0.00015009075026711953% | Max Err: 0.00027651655504615062% | Domain: x in [0.01, 1000]
 inline float fast_rsqrt_tier3_scalar(float x) noexcept {
     float r0 = x;
     float r5 = 0.0f;

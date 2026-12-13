@@ -321,8 +321,9 @@ def _emit_body(prog: np.ndarray, consts: np.ndarray, used_regs: set, used_consts
                     mode, dst, "static_cast<std::uint32_t>(ir)"
                 ))
             elif op == OP_CVT_F2I:
+                # Match VM/DLL: finite && [-2^31, 2^31) -> trunc int bits, else 0.
                 lines.append(
-                    f"    ir = ({a1} >= -2147483000.0f && {a1} <= 2147483000.0f) "
+                    f"    ir = (std::isfinite({a1}) && {a1} >= -2147483648.0f && {a1} < 2147483648.0f) "
                     f"? static_cast<std::int32_t>({a1}) : 0;"
                 )
                 lines.extend(_emit_finite_bit_result(
@@ -355,7 +356,11 @@ def _emit_body(prog: np.ndarray, consts: np.ndarray, used_regs: set, used_consts
                     "    }",
                 ])
             elif op == OP_LDEXP:
-                lines.append(f"    {dst} = std::ldexp({a1}, static_cast<int>({a2}));")
+                # Match VM/DLL/AVX: exponent outside [-1000,1000] -> NaN (rejected).
+                lines.append(
+                    f"    {dst} = ({a2} >= -1000.0f && {a2} <= 1000.0f) "
+                    f"? std::ldexp({a1}, static_cast<int>({a2})) : std::nan(\"\");"
+                )
             elif op == OP_ROUND_INT:
                 lines.append(f"    {dst} = std::nearbyint({a1});")
             elif op == OP_SINCOS:
@@ -451,11 +456,22 @@ def _emit_body(prog: np.ndarray, consts: np.ndarray, used_regs: set, used_consts
                     f"{p}_srai_epi32({p}_castps_{bits_t}({a1}), 1)",
                 ))
             elif op == OP_CVT_F2I:
-                lines.extend(_emit_finite_bit_result(
-                    mode,
-                    dst,
-                    f"{p}_cvtps_epi32({a1})",
-                ))
+                # Match VM/DLL: finite && [-2^31, 2^31) -> trunc int bits, else 0.
+                # Saturate first so cvttps is defined, then zero bad lanes.
+                if mode == "avx2":
+                    bad = (f"_mm256_or_ps(_mm256_or_ps(_mm256_cmp_ps({a1}, {a1}, _CMP_UNORD_Q), "
+                           f"_mm256_cmp_ps({a1}, _mm256_set1_ps(2147483648.0f), _CMP_GE_OQ)), "
+                           f"_mm256_cmp_ps({a1}, _mm256_set1_ps(-2147483648.0f), _CMP_LT_OQ))")
+                    conv = (f"_mm256_cvttps_epi32(_mm256_max_ps(_mm256_min_ps({a1}, "
+                            f"_mm256_set1_ps(2147483520.0f)), _mm256_set1_ps(-2147483648.0f)))")
+                    expr = f"_mm256_blendv_epi8({conv}, _mm256_setzero_si256(), _mm256_castps_si256({bad}))"
+                else:
+                    inrange = (f"_mm512_cmp_ps_mask({a1}, _mm512_set1_ps(-2147483648.0f), _CMP_GE_OQ) & "
+                               f"_mm512_cmp_ps_mask({a1}, _mm512_set1_ps(2147483648.0f), _CMP_LT_OQ)")
+                    conv = (f"_mm512_cvttps_epi32(_mm512_max_ps(_mm512_min_ps({a1}, "
+                            f"_mm512_set1_ps(2147483520.0f)), _mm512_set1_ps(-2147483648.0f)))")
+                    expr = f"_mm512_maskz_mov_epi32({inrange}, {conv})"
+                lines.extend(_emit_finite_bit_result(mode, dst, expr))
             elif op == OP_CVT_I2F: lines.append(f"    {dst} = {p}_cvtepi32_ps({p}_castps_{bits_t}({a1}));")
             elif op == OP_FREXP_EXP:
                 scale = f"{p}_set1_ps(8388608.0f)"
