@@ -54,7 +54,7 @@ evolution hyperparameters), `src/pade_refiner.py` (rational Padé activations).
 Stale pre-v6.3 headers are kept in `legacy_hpp/` for reference only.
 
 <!-- BENCHMARKS_START -->
-## Benchmark results — generated 2026-12-13T13:04:03Z
+## Benchmark results — generated 2026-12-13T13:06:35Z
 
 **Target:** AMD Ryzen 5 7600X / Zen 4 Native AVX-512. Cycles are the optimizer's instruction-cost estimates, not measured hardware cycle counters.
 
