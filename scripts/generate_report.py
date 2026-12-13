@@ -233,6 +233,252 @@ def _benchmark_tables(records):
     return current_rows, comparison_rows
 
 
+def _short_error(value):
+    return format(float(value), ".3g")
+
+
+# Fallback domains (from src/config.py) used only when native JSON lacks entries.
+_NATIVE_DOMAIN_FALLBACK = {
+    "fast_exp": "x in [-10, 0]",
+    "fast_gelu": "x in [-4, 4]",
+    "fast_silu": "x in [-6, 6]",
+    "fast_rsqrt": "x in [0.01, 1000] (log grid)",
+    "fast_sigmoid": "x in [-8, 8]",
+    "fast_atan2": "x, y in [-10, 10]",
+    "fast_hypot": "x, y in [-100, 100]",
+    "fast_pow": "x in [0.1, 10], y in [-3, 3]",
+    "fast_sin_cos": "x in [-pi, pi]",
+    "fast_cbrt": "x in [1e-6, 1e6] (log grid)",
+    "fast_log": "x in [1e-6, 1e6] (log grid)",
+    "fast_inv_sqrt_rsqrt": "x in [1e-4, 1e4] (log grid)",
+    "fast_exp_decay": "x in [0, 20]",
+    "fast_smoothstep_hermite": "x in [0, 1]",
+    "fast_quat_slerp_approx": "x, y in [0, 1]",
+    "fast_gravity_falloff": "x in [0, 100]",
+    "fast_gaussian": "x in [-4, 4]",
+    "fast_erf": "x in [-4, 4]",
+    "fast_bessel_j0": "x in [0, 15]",
+}
+
+
+def _load_native_results(native_results_path):
+    """Load bench/native_bench_results.json; return (meta, rows) or ({}, [])."""
+    try:
+        with open(native_results_path, "r", encoding="utf-8") as file:
+            payload = json.load(file)
+    except (OSError, ValueError):
+        return {}, []
+    if not isinstance(payload, dict):
+        return {}, []
+    rows = [r for r in payload.get("results", []) if isinstance(r, dict)]
+    return payload, rows
+
+
+def _native_domains_by_family(meta):
+    domains = {}
+    for entry in meta.get("input_domains", []) if isinstance(meta, dict) else []:
+        if isinstance(entry, str) and ": " in entry:
+            family, _, rest = entry.partition(": ")
+            domains[family.strip()] = rest.strip()
+    return domains
+
+
+def _native_table_rows(rows):
+    """Best AVX-512/AVX2/std ns+speedup and best-tier errors per family, PRESETS order."""
+    by_family = {}
+    for row in rows:
+        by_family.setdefault(row.get("family"), []).append(row)
+    table = {}
+    for family, fam_rows in by_family.items():
+        entry = {"std_ns": None, "avx2": None, "avx512": None,
+                 "best_err": None}
+        for row in fam_rows:
+            if row.get("non_finite_outputs", 1) != 0:
+                continue
+            impl = row.get("implementation")
+            ns = _finite_number(row.get("ns_per_element"))
+            if ns is None:
+                continue
+            if impl == "Standard <cmath>":
+                if entry["std_ns"] is None or ns < entry["std_ns"]:
+                    entry["std_ns"] = ns
+            elif impl in ("AVX2", "AVX-512"):
+                key = "avx2" if impl == "AVX2" else "avx512"
+                cand = (ns, _finite_number(row.get("speedup_vs_std")),
+                        str(row.get("tier", "")))
+                if entry[key] is None or ns < entry[key][0]:
+                    entry[key] = cand
+            if impl in ("AVX2", "AVX-512", "Scalar"):
+                err = (_finite_number(row.get("mean_abs_error")),
+                       _finite_number(row.get("max_abs_error")),
+                       _finite_number(row.get("max_rel_percent")),
+                       str(row.get("tier", "")), impl)
+                if None not in err[:3] and (
+                        entry["best_err"] is None
+                        or err[2] < entry["best_err"][2]):
+                    entry["best_err"] = err
+        table[family] = entry
+    return table
+
+
+def _fmt_native(value, digits=3):
+    number = _finite_number(value)
+    return "—" if number is None else format(number, f".{digits}g")
+
+
+def _native_benchmark_lines(native_results_path):
+    """Full native hardware table rendered from bench/native_bench_results.json."""
+    meta, rows = _load_native_results(native_results_path)
+    if not rows:
+        return [
+            "Measured hardware results are unavailable (missing or unreadable "
+            "`bench/native_bench_results.json`); run `.\\bench\\run_bench.ps1` "
+            "and regenerate."
+        ]
+    domains = _native_domains_by_family(meta)
+    table = _native_table_rows(rows)
+    lines = [
+        "### Native Zen 4 hardware results (measured)",
+        "",
+        "| Family | Input domain | std ns/elem | AVX2 ns/elem (×std) | "
+        "AVX-512 ns/elem (×std) | Best tier | Mean abs err | Max abs err | "
+        "Max rel % |",
+        "| --- | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: |",
+    ]
+    for family in PRESETS:
+        entry = table.get(family)
+        domain = domains.get(family) or _NATIVE_DOMAIN_FALLBACK.get(family, "—")
+        if entry is None:
+            lines.append(
+                f"| {_markdown_cell(family)} | {_markdown_cell(domain)} | — | — | — | — | — | — | — |")
+            continue
+        avx2 = entry["avx2"]
+        avx512 = entry["avx512"]
+        err = entry["best_err"] or (None, None, None, "—", "")
+        lines.append(
+            "| "
+            + " | ".join(_markdown_cell(v) for v in (
+                family,
+                domain,
+                _fmt_native(entry["std_ns"]),
+                f"{_fmt_native(avx2[0])} ({_fmt_native(avx2[1])}×)" if avx2 else "—",
+                f"{_fmt_native(avx512[0])} ({_fmt_native(avx512[1])}×)" if avx512 else "—",
+                err[3],
+                _fmt_native(err[0]),
+                _fmt_native(err[1]),
+                _fmt_native(err[2]),
+            ))
+            + " |")
+    compiler = str(meta.get("compiler", "unknown")) if isinstance(meta, dict) else "unknown"
+    lines.extend([
+        "",
+        f"Compiler: `{compiler}`. Timings are median ns/elem over "
+        f"{format(int(meta.get('elements', 0) or 0), ',')} elements "
+        "(1 warmup + 3 measured passes); errors are against double-precision "
+        "reference formulas. Full per-tier rows: "
+        "[`bench/native_bench_results.json`](./bench/native_bench_results.json).",
+    ])
+    return lines
+
+
+def _read_summary_metrics(native_results_path):
+    """Fastest AVX-512 tier per family from bench/native_bench_results.json."""
+    try:
+        with open(native_results_path, "r", encoding="utf-8") as file:
+            results = json.load(file).get("results", [])
+    except (OSError, ValueError):
+        return []
+    best = {}
+    for row in results:
+        if not isinstance(row, dict) or row.get("implementation") != "AVX-512":
+            continue
+        speedup = _finite_number(row.get("speedup_vs_std"))
+        if speedup is None or speedup < 1.0 or row.get("non_finite_outputs", 1) != 0:
+            continue
+        family = row.get("family")
+        if family not in PRESETS:
+            continue
+        if family not in best or speedup > best[family][2]:
+            best[family] = (family, str(row.get("tier", "")), speedup)
+    return sorted(best.values(), key=lambda item: item[2], reverse=True)
+
+
+def _readme_summary(records, timestamp, native_results_path):
+    """Compact benchmark block embedded in README.md; full tables live in BENCHMARKS.md."""
+    lines = [
+        f"## Benchmarks — generated {timestamp}",
+        "",
+        f"**Target:** {TARGET_ARCHITECTURE}. Cycle counts are optimizer estimates, not hardware counters. "
+        "Measured native Zen 4 hardware results (ns/elem, speedup vs. `std::`, errors): [BENCHMARKS.md](BENCHMARKS.md).",
+        "",
+        "| Preset | Best tier | Cycles (est.) | Max error |",
+        "| --- | --- | ---: | ---: |",
+    ]
+    for preset in PRESETS:
+        record = records.get(preset)
+        if record is None:
+            continue
+        unit = record["unit"] or ("%" if preset in PERCENT_PRESETS else "absolute")
+        suffix = "%" if unit == "%" else " abs"
+        lines.append(
+            "| "
+            + " | ".join(
+                (
+                    _markdown_cell(preset),
+                    _markdown_cell(record["tier"]),
+                    _format_number(record["cyc"]),
+                    f"{_short_error(record['max'])}{suffix}",
+                )
+            )
+            + " |"
+        )
+    leaders = _read_summary_metrics(native_results_path)[:5]
+    if leaders:
+        lines.extend(
+            [
+                "",
+                "Fastest native AVX-512 tiers on this machine (vs. the standard library): "
+                + ", ".join(
+                    f"{family} ({tier}) {speedup:.1f}×" for family, tier, speedup in leaders
+                )
+                + ".",
+            ]
+        )
+    meta, native_rows = _load_native_results(native_results_path)
+    if native_rows:
+        domains = _native_domains_by_family(meta)
+        table = _native_table_rows(native_rows)
+        lines.extend([
+            "",
+            "### Native Zen 4 hardware results (measured, best tier per family)",
+            "",
+            "| Family | Input domain | AVX-512 ns/elem (×std) | AVX2 ns/elem (×std) | Max abs err | Max rel % |",
+            "| --- | --- | ---: | ---: | ---: | ---: |",
+        ])
+        for family in PRESETS:
+            entry = table.get(family)
+            domain = domains.get(family) or _NATIVE_DOMAIN_FALLBACK.get(family, "—")
+            if entry is None:
+                lines.append(
+                    f"| {_markdown_cell(family)} | {_markdown_cell(domain)} | — | — | — | — |")
+                continue
+            avx2 = entry["avx2"]
+            avx512 = entry["avx512"]
+            err = entry["best_err"] or (None, None, None, "—", "")
+            lines.append(
+                "| "
+                + " | ".join(_markdown_cell(v) for v in (
+                    family,
+                    domain,
+                    f"{_fmt_native(avx512[0])} ({_fmt_native(avx512[1])}×)" if avx512 else "—",
+                    f"{_fmt_native(avx2[0])} ({_fmt_native(avx2[1])}×)" if avx2 else "—",
+                    _fmt_native(err[1]),
+                    _fmt_native(err[2]),
+                ))
+                + " |")
+    return "\n".join(lines)
+
+
 def _readme_content(path, report):
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8") as file:
@@ -240,7 +486,7 @@ def _readme_content(path, report):
     else:
         readme = (
             "# Fast-Math & Physics Kernel Crafter\n\n"
-            "Benchmark results are generated from the local Hall of Fame.\n\n"
+            "A genetic-programming engine that evolves tiny SIMD fast-math kernels; benchmarks in BENCHMARKS.md.\n\n"
             f"{README_START}\n{README_END}\n"
         )
 
@@ -267,10 +513,16 @@ def _readme_content(path, report):
 
 
 def _chart_font(size):
-    try:
-        return ImageFont.truetype("DejaVuSans.ttf", size)
-    except OSError:
-        return ImageFont.load_default()
+    candidates = ["DejaVuSans.ttf"]
+    windows_fonts = os.environ.get("WINDIR", r"C:\Windows") + r"\Fonts"
+    candidates += [os.path.join(windows_fonts, name)
+                   for name in ("arial.ttf", "segoeui.ttf", "calibri.ttf")]
+    for candidate in candidates:
+        try:
+            return ImageFont.truetype(candidate, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
 
 
 def _draw_marker(draw, x, y, tier, color):
@@ -396,7 +648,7 @@ def _generate_speedup_chart(native_results_path, output_path):
 
 
 def generate_report(hof_path=None, readme_path=None, benchmarks_path=None):
-    """Generate the README benchmark section and standalone BENCHMARKS.md."""
+    """Generate the compact README summary and the full BENCHMARKS.md report."""
     if hof_path is None:
         hof_path = str(Path(__file__).resolve().parents[1] / "hall_of_fame.json")
     directory = os.path.dirname(os.path.abspath(hof_path))
@@ -424,7 +676,7 @@ def generate_report(hof_path=None, readme_path=None, benchmarks_path=None):
         "",
         f"**Target:** {TARGET_ARCHITECTURE}. Cycles are the optimizer's instruction-cost estimates, not measured hardware cycle counters.",
         "",
-        "### Hall of Fame",
+        "### Hall of Fame (theoretical optimizer estimates — not measured hardware results; see the native table below)",
         "",
         *current_rows,
         "",
@@ -445,6 +697,8 @@ def generate_report(hof_path=None, readme_path=None, benchmarks_path=None):
                 ),
             ]
         )
+    report_lines.extend(["", "## Native Zen 4 benchmark", ""])
+    report_lines.extend(_native_benchmark_lines(native_results_path))
     report_lines.extend(
         [
             "",
@@ -457,7 +711,9 @@ def generate_report(hof_path=None, readme_path=None, benchmarks_path=None):
     )
     report = "\n".join(report_lines)
 
-    readme = _readme_content(readme_path, report)
+    readme = _readme_content(
+        readme_path, _readme_summary(records, timestamp, native_results_path)
+    )
     with open(readme_path, "w", encoding="utf-8", newline="\n") as file:
         file.write(readme)
 
@@ -468,16 +724,14 @@ def generate_report(hof_path=None, readme_path=None, benchmarks_path=None):
         "",
         report,
         "",
-        "Refresh this report and the README chart with `python scripts/generate_report.py`. Chart generation requires Pillow (`python -m pip install pillow`).",
+        "Refresh this report and the README chart with `python scripts/generate_report.py`. "
+        "The native Zen 4 table above is rendered directly from `bench/native_bench_results.json` "
+        "(Clang is the primary benchmark compiler — see `bench/run_bench.ps1`); regenerate it with "
+        "`.\\bench\\run_bench.ps1 -Compiler Clang`. The Hall-of-Fame figures earlier in this file are "
+        "theoretical optimizer estimates and are kept separate from the measured hardware results. "
+        "Chart generation requires Pillow (`python -m pip install pillow`).",
         "",
     ]
-    native_marker = "## Native Zen 4 benchmark"
-    if os.path.exists(benchmarks_path):
-        with open(benchmarks_path, "r", encoding="utf-8") as file:
-            existing_benchmarks = file.read()
-        native_start = existing_benchmarks.find(native_marker)
-        if native_start >= 0:
-            benchmarks_lines.extend(["", existing_benchmarks[native_start:].rstrip(), ""])
     with open(benchmarks_path, "w", encoding="utf-8", newline="\n") as file:
         file.write("\n".join(benchmarks_lines))
     return readme_path, benchmarks_path

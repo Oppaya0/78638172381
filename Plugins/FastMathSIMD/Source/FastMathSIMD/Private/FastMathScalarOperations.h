@@ -17,6 +17,9 @@
 #include "Kernels/fast_sigmoid_kernels.hpp"
 #include "Kernels/fast_silu_kernels.hpp"
 #include "Kernels/fast_sin_cos_kernels.hpp"
+#include "Kernels/fast_erf_kernels.hpp"
+#include "Kernels/fast_gaussian_kernels.hpp"
+#include "Kernels/fast_rsqrt_kernels.hpp"
 
 #if defined(_MSC_VER)
 #pragma warning(pop)
@@ -46,6 +49,12 @@ inline float UnaryValue(
         return SiLUValue(value);
     case EFastMathUnaryOperation::GELU:
         return GELUValue(value);
+    case EFastMathUnaryOperation::Erf:
+        return fast_erf_tier1_scalar(value);
+    case EFastMathUnaryOperation::Gaussian:
+        return fast_gaussian_tier2_scalar(value);
+    case EFastMathUnaryOperation::Rsqrt:
+        return fast_rsqrt_tier2_scalar(value);
     }
     return value;
 }
@@ -60,6 +69,8 @@ inline float BinaryValue(
         return std::hypot(first, second);
     case EFastMathBinaryOperation::Pow:
         return fast_pow_tier3_scalar(first, second);
+    case EFastMathBinaryOperation::Hypot:
+        return fast_hypot_tier3_scalar(first, second);
     }
     return first;
 }

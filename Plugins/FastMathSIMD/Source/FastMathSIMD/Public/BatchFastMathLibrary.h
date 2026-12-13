@@ -88,6 +88,19 @@ public:
     UFUNCTION(BlueprintCallable, Category = "FastMath|Batch")
     static void BatchGELU(const TArray<float>& Values, TArray<float>& OutValues);
 
+    UFUNCTION(BlueprintCallable, Category = "FastMath|Batch")
+    static void BatchErf(const TArray<float>& Values, TArray<float>& OutValues);
+
+    UFUNCTION(BlueprintCallable, Category = "FastMath|Batch")
+    static void BatchGaussian(const TArray<float>& Values, TArray<float>& OutValues);
+
+    UFUNCTION(BlueprintCallable, Category = "FastMath|Batch")
+    static void BatchRsqrt(const TArray<float>& Values, TArray<float>& OutValues);
+
+    UFUNCTION(BlueprintCallable, Category = "FastMath|Batch")
+    static void BatchHypot(
+        const TArray<float>& X, const TArray<float>& Y, TArray<float>& OutValues);
+
     UFUNCTION(BlueprintPure, Category = "FastMath|Batch")
     static FString GetActiveSIMDInstructionSet();
 };

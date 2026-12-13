@@ -36,6 +36,25 @@
 #include "../include/fast_silu_kernels.hpp"
 #include "../include/fast_cbrt_kernels.hpp"
 #include "../include/fast_log_kernels.hpp"
+#include "../include/fast_erf_kernels.hpp"
+#include "../include/fast_gaussian_kernels.hpp"
+#include "../include/fast_bessel_j0_kernels.hpp"
+#include "../include/fast_exp_decay_kernels.hpp"
+#include "../include/fast_gravity_falloff_kernels.hpp"
+#include "../include/fast_quat_slerp_approx_kernels.hpp"
+#include "../include/fast_smoothstep_hermite_kernels.hpp"
+#include "../include/fast_inv_sqrt_rsqrt_kernels.hpp"
+#include "../include/soa_batch.hpp"
+
+// fast_exp_decay tier-3 kernels omit the "_tier3_" infix; alias them so the
+// uniform RUN_*_TIER macros below can name all three implementations.
+inline float fast_exp_decay_tier3_scalar(float x) noexcept { return fast_exp_decay_scalar(x); }
+#if defined(__AVX2__)
+inline __m256 fast_exp_decay_tier3_avx2(__m256 x) noexcept { return fast_exp_decay_avx2(x); }
+#endif
+#if defined(__AVX512F__)
+inline __m512 fast_exp_decay_tier3_avx512(__m512 x) noexcept { return fast_exp_decay_avx512(x); }
+#endif
 
 namespace {
 
@@ -504,6 +523,60 @@ void run_binary_avx512_tier(const char* family, const char* tier,
 }
 #endif
 
+// SoA-harness tiers: the timed loop runs through fastmath_soa::for_each_*
+// (auto-dispatch: AVX-512 -> AVX2 -> scalar tail), and the result is labeled
+// with the widest ISA actually compiled in. Scalar/AVX2/AVX-512 attribution
+// rows come from the in-loop runners below.
+#if defined(__AVX512F__)
+constexpr const char* kSoaAutoImpl = "AVX-512";
+#elif defined(__AVX2__)
+constexpr const char* kSoaAutoImpl = "AVX2";
+#else
+constexpr const char* kSoaAutoImpl = "Scalar";
+#endif
+
+template <auto ScalarFn, auto Avx2Fn, auto Avx512Fn, typename Reference>
+void run_unary_soa_tier(const char* family, const char* tier,
+                        const float* x, const float* y, float* output,
+                        double baseline_ns, const Reference& reference) {
+    validate_inputs(family, x, y);
+    const double ns = measure_ns_per_element(
+        [&]() { fastmath_soa::for_each_unary(x, output, kElementCount, ScalarFn, Avx2Fn, Avx512Fn); },
+        output);
+    run_unary_scalar_tier<ScalarFn>(family, tier, x, y, output, baseline_ns, reference);
+#if defined(__AVX2__)
+    run_unary_avx2_tier<Avx2Fn>(family, tier, x, y, output, baseline_ns, reference);
+#endif
+#if defined(__AVX512F__)
+    run_unary_avx512_tier<Avx512Fn>(family, tier, x, y, output, baseline_ns, reference);
+#endif
+    add_result(family, tier, kSoaAutoImpl, ns, baseline_ns, x, y, output, reference);
+}
+
+template <auto ScalarFn, auto Avx2Fn, auto Avx512Fn, typename Reference>
+void run_binary_soa_tier(const char* family, const char* tier,
+                         const float* x, const float* y, float* output,
+                         double baseline_ns, const Reference& reference) {
+    validate_inputs(family, x, y);
+    const double ns = measure_ns_per_element(
+        [&]() { fastmath_soa::for_each_binary(x, y, output, kElementCount, ScalarFn, Avx2Fn, Avx512Fn); },
+        output);
+    run_binary_scalar_tier<ScalarFn>(family, tier, x, y, output, baseline_ns, reference);
+#if defined(__AVX2__)
+    run_binary_avx2_tier<Avx2Fn>(family, tier, x, y, output, baseline_ns, reference);
+#endif
+#if defined(__AVX512F__)
+    run_binary_avx512_tier<Avx512Fn>(family, tier, x, y, output, baseline_ns, reference);
+#endif
+    add_result(family, tier, kSoaAutoImpl, ns, baseline_ns, x, y, output, reference);
+}
+
+#define RUN_UNARY_SOA_TIER(FAMILY, TIER, SCALAR, AVX2, AVX512, X, Y, OUT, BASE, REF) \
+    run_unary_soa_tier<SCALAR, AVX2, AVX512>(FAMILY, TIER, X, Y, OUT, BASE, REF)
+
+#define RUN_BINARY_SOA_TIER(FAMILY, TIER, SCALAR, AVX2, AVX512, X, Y, OUT, BASE, REF) \
+    run_binary_soa_tier<SCALAR, AVX2, AVX512>(FAMILY, TIER, X, Y, OUT, BASE, REF)
+
 #define RUN_UNARY_TIER(FAMILY, TIER, SCALAR, AVX2, AVX512, X, Y, OUT, BASE, REF) \
     do {                                                                          \
         run_unary_scalar_tier<SCALAR>(FAMILY, TIER, X, Y, OUT, BASE, REF);         \
@@ -625,6 +698,24 @@ void fill_unary_inputs(const std::string& family, float* x, float* y) {
         } else if (family == "fast_sigmoid") {
             x[i] = static_cast<float>(-8.0 + u * 16.0);
             if ((i & 255u) == 0) x[i] = sigmoid_edges[(i >> 8) % sigmoid_edges.size()];
+        } else if (family == "fast_erf" || family == "fast_gaussian") {
+            x[i] = static_cast<float>(-4.0 + u * 8.0);
+            if ((i & 255u) == 0) x[i] = gelu_edges[(i >> 8) % gelu_edges.size()];
+        } else if (family == "fast_bessel_j0") {
+            x[i] = static_cast<float>(u * 15.0);
+            if ((i & 255u) == 0) x[i] = static_cast<float>((i >> 8) % 16);
+        } else if (family == "fast_exp_decay") {
+            x[i] = static_cast<float>(u * 20.0);
+            if ((i & 255u) == 0) x[i] = static_cast<float>((i >> 8) % 21);
+        } else if (family == "fast_gravity_falloff") {
+            x[i] = static_cast<float>(u * 100.0);
+            if ((i & 255u) == 0) x[i] = static_cast<float>(((i >> 8) % 11) * 10);
+        } else if (family == "fast_smoothstep_hermite") {
+            x[i] = static_cast<float>(u);
+            if ((i & 255u) == 0) x[i] = static_cast<float>((i >> 8) % 5) * 0.25f;
+        } else if (family == "fast_inv_sqrt_rsqrt") {
+            x[i] = static_cast<float>(std::exp(std::log(1.0e-4) + u * std::log(1.0e8)));
+            if ((i & 255u) == 0) x[i] = wide_positive_edges[(i >> 8) % wide_positive_edges.size()];
         } else if (family == "fast_sin_cos") {
             x[i] = static_cast<float>(-3.141592653589793 + u * 6.283185307179586);
             if ((i & 255u) == 0) x[i] = sin_cos_edges[(i >> 8) % sin_cos_edges.size()];
@@ -680,6 +771,13 @@ void fill_binary_inputs(const std::string& family, float* x, float* y) {
                 const auto& edge = hypot_edges[(i >> 8) % hypot_edges.size()];
                 x[i] = edge[0];
                 y[i] = edge[1];
+            }
+        } else if (family == "fast_quat_slerp_approx") {
+            x[i] = static_cast<float>(ux);
+            y[i] = static_cast<float>(uy);
+            if ((i & 255u) == 0) {
+                x[i] = static_cast<float>((i >> 8) % 4) * 0.25f;
+                y[i] = static_cast<float>((i >> 8) % 5) * 0.25f;
             }
         } else {
             const double low = std::log(0.1);
@@ -746,10 +844,10 @@ std::string utc_timestamp() {
 }
 
 const char* compiler_name() noexcept {
-#if defined(_MSC_VER)
-    return "MSVC";
-#elif defined(__clang__)
+#if defined(__clang__)
     return "Clang " __clang_version__;
+#elif defined(_MSC_VER)
+    return "MSVC";
 #elif defined(__GNUC__)
     return "GCC " __VERSION__;
 #else
@@ -850,7 +948,15 @@ void write_json_report(bool avx2, bool avx512) {
         << "    \"fast_pow: src/config.py x in [0.1, 10], y in [-3, 3], positive bases and in-domain edge cases\",\n"
         << "    \"fast_sin_cos: src/config.py x in [-pi, pi] with quadrant boundaries\",\n"
         << "    \"fast_cbrt: src/config.py x in [1e-6, 1e6] on a log grid\",\n"
-        << "    \"fast_log: src/config.py x in [1e-6, 1e6] on a log grid\"\n"
+        << "    \"fast_log: src/config.py x in [1e-6, 1e6] on a log grid\",\n"
+        << "    \"fast_erf: src/config.py x in [-4, 4]\",\n"
+        << "    \"fast_gaussian: src/config.py x in [-4, 4]\",\n"
+        << "    \"fast_bessel_j0: src/config.py x in [0, 15]\",\n"
+        << "    \"fast_exp_decay: src/config.py x in [0, 20]\",\n"
+        << "    \"fast_gravity_falloff: src/config.py x in [0, 100]\",\n"
+        << "    \"fast_quat_slerp_approx: src/config.py x,y in [0, 1]\",\n"
+        << "    \"fast_smoothstep_hermite: src/config.py x in [0, 1]\",\n"
+        << "    \"fast_inv_sqrt_rsqrt: src/config.py x in [1e-4, 1e4] on a log grid\"\n"
         << "  ],\n"
         << "  \"results\": [\n";
 
@@ -1060,6 +1166,145 @@ int main() {
         RUN_BINARY_TIER("fast_pow", "High-Prec", fast_pow_tier3_scalar,
                         fast_pow_tier3_avx2, fast_pow_tier3_avx512, x.data(),
                         y.data(), output.data(), pow_std, pow_ref);
+
+        const auto erf_ref = [](double a, double) { return std::erf(a); };
+        fill_unary_inputs("fast_erf", x.data(), y.data());
+        const double erf_std = run_unary_baseline(
+            "fast_erf", "src/config.py x=[-4, 4]", x.data(), y.data(),
+            output.data(), [](float a) { return std::erf(a); }, erf_ref);
+        RUN_UNARY_SOA_TIER("fast_erf", "Ultra-Fast", fast_erf_tier1_scalar,
+                           fast_erf_tier1_avx2, fast_erf_tier1_avx512, x.data(),
+                           y.data(), output.data(), erf_std, erf_ref);
+
+        const auto gaussian_ref = [](double a, double) { return std::exp(-a * a); };
+        fill_unary_inputs("fast_gaussian", x.data(), y.data());
+        const double gaussian_std = run_unary_baseline(
+            "fast_gaussian", "src/config.py x=[-4, 4]", x.data(), y.data(),
+            output.data(),
+            [](float a) { return std::exp(-a * a); }, gaussian_ref);
+        RUN_UNARY_SOA_TIER("fast_gaussian", "Ultra-Fast", fast_gaussian_tier1_scalar,
+                           fast_gaussian_tier1_avx2, fast_gaussian_tier1_avx512,
+                           x.data(), y.data(), output.data(), gaussian_std,
+                           gaussian_ref);
+        RUN_UNARY_SOA_TIER("fast_gaussian", "Balanced", fast_gaussian_tier2_scalar,
+                           fast_gaussian_tier2_avx2, fast_gaussian_tier2_avx512,
+                           x.data(), y.data(), output.data(), gaussian_std,
+                           gaussian_ref);
+
+        const auto bessel_ref = [](double a, double) { return std::cyl_bessel_j(0, a); };
+        fill_unary_inputs("fast_bessel_j0", x.data(), y.data());
+        const double bessel_std = run_unary_baseline(
+            "fast_bessel_j0", "src/config.py x=[0, 15]", x.data(), y.data(),
+            output.data(),
+            [](float a) { return static_cast<float>(std::cyl_bessel_j(0, a)); },
+            bessel_ref);
+        RUN_UNARY_SOA_TIER("fast_bessel_j0", "Ultra-Fast", fast_bessel_j0_tier1_scalar,
+                           fast_bessel_j0_tier1_avx2, fast_bessel_j0_tier1_avx512,
+                           x.data(), y.data(), output.data(), bessel_std,
+                           bessel_ref);
+        RUN_UNARY_SOA_TIER("fast_bessel_j0", "Balanced", fast_bessel_j0_tier2_scalar,
+                           fast_bessel_j0_tier2_avx2, fast_bessel_j0_tier2_avx512,
+                           x.data(), y.data(), output.data(), bessel_std,
+                           bessel_ref);
+        RUN_UNARY_SOA_TIER("fast_bessel_j0", "High-Prec", fast_bessel_j0_tier3_scalar,
+                           fast_bessel_j0_tier3_avx2, fast_bessel_j0_tier3_avx512,
+                           x.data(), y.data(), output.data(), bessel_std,
+                           bessel_ref);
+
+        const auto exp_decay_ref = [](double a, double) { return std::exp(-a); };
+        fill_unary_inputs("fast_exp_decay", x.data(), y.data());
+        const double exp_decay_std = run_unary_baseline(
+            "fast_exp_decay", "src/config.py x=[0, 20]", x.data(), y.data(),
+            output.data(), [](float a) { return std::exp(-a); }, exp_decay_ref);
+        RUN_UNARY_SOA_TIER("fast_exp_decay", "Balanced", fast_exp_decay_tier2_scalar,
+                           fast_exp_decay_tier2_avx2, fast_exp_decay_tier2_avx512,
+                           x.data(), y.data(), output.data(), exp_decay_std,
+                           exp_decay_ref);
+        RUN_UNARY_SOA_TIER("fast_exp_decay", "High-Prec", fast_exp_decay_tier3_scalar,
+                           fast_exp_decay_tier3_avx2, fast_exp_decay_tier3_avx512,
+                           x.data(), y.data(), output.data(), exp_decay_std,
+                           exp_decay_ref);
+
+        const auto gravity_ref = [](double a, double) {
+            return 1.0 / std::pow(a + 0.01, 1.5);
+        };
+        fill_unary_inputs("fast_gravity_falloff", x.data(), y.data());
+        const double gravity_std = run_unary_baseline(
+            "fast_gravity_falloff", "src/config.py x=[0, 100]", x.data(), y.data(),
+            output.data(),
+            [](float a) { return 1.0f / std::pow(a + 0.01f, 1.5f); },
+            gravity_ref);
+        RUN_UNARY_SOA_TIER("fast_gravity_falloff", "High-Prec",
+                           fast_gravity_falloff_tier3_scalar,
+                           fast_gravity_falloff_tier3_avx2,
+                           fast_gravity_falloff_tier3_avx512, x.data(), y.data(),
+                           output.data(), gravity_std, gravity_ref);
+
+        const auto slerp_ref = [](double a, double b) {
+            const double dot = std::fmin(std::fmax(a, 0.0), 1.0);
+            const double t = std::fmin(std::fmax(b, 0.0), 1.0);
+            const double theta = std::acos(dot);
+            const double sin_theta = std::sin(theta);
+            if (sin_theta > 1.0e-8) {
+                return std::sin((1.0 - t) * theta) / sin_theta;
+            }
+            return 1.0 - t;
+        };
+        fill_binary_inputs("fast_quat_slerp_approx", x.data(), y.data());
+        const double slerp_std = run_binary_baseline(
+            "fast_quat_slerp_approx", "src/config.py x,y=[0, 1]", x.data(),
+            y.data(), output.data(),
+            [](float a, float b) {
+                const float dot = std::fmin(std::fmax(a, 0.0f), 1.0f);
+                const float t = std::fmin(std::fmax(b, 0.0f), 1.0f);
+                const float theta = std::acos(dot);
+                const float sin_theta = std::sin(theta);
+                return sin_theta > 1.0e-8f
+                           ? std::sin((1.0f - t) * theta) / sin_theta
+                           : 1.0f - t;
+            },
+            slerp_ref);
+        RUN_BINARY_SOA_TIER("fast_quat_slerp_approx", "High-Prec",
+                            fast_quat_slerp_approx_tier3_scalar,
+                            fast_quat_slerp_approx_tier3_avx2,
+                            fast_quat_slerp_approx_tier3_avx512, x.data(), y.data(),
+                            output.data(), slerp_std, slerp_ref);
+
+        const auto smoothstep_ref = [](double a, double) {
+            const double t = std::fmin(std::fmax(a, 0.0), 1.0);
+            return t * t * (3.0 - 2.0 * t);
+        };
+        fill_unary_inputs("fast_smoothstep_hermite", x.data(), y.data());
+        const double smoothstep_std = run_unary_baseline(
+            "fast_smoothstep_hermite", "src/config.py x=[0, 1]", x.data(),
+            y.data(), output.data(),
+            [](float a) {
+                const float t = std::fmin(std::fmax(a, 0.0f), 1.0f);
+                return t * t * (3.0f - 2.0f * t);
+            },
+            smoothstep_ref);
+        RUN_UNARY_SOA_TIER("fast_smoothstep_hermite", "Ultra-Fast",
+                           fast_smoothstep_hermite_tier1_scalar,
+                           fast_smoothstep_hermite_tier1_avx2,
+                           fast_smoothstep_hermite_tier1_avx512, x.data(), y.data(),
+                           output.data(), smoothstep_std, smoothstep_ref);
+
+        const auto inv_sqrt_ref = [](double a, double) { return 1.0 / std::sqrt(a); };
+        fill_unary_inputs("fast_inv_sqrt_rsqrt", x.data(), y.data());
+        const double inv_sqrt_std = run_unary_baseline(
+            "fast_inv_sqrt_rsqrt", "src/config.py log-grid x=[1e-4, 1e4]",
+            x.data(), y.data(), output.data(),
+            [](float a) { return 1.0f / std::sqrt(a); }, inv_sqrt_ref);
+        RUN_UNARY_SOA_TIER("fast_inv_sqrt_rsqrt", "Balanced",
+                           fast_inv_sqrt_rsqrt_tier2_scalar,
+                           fast_inv_sqrt_rsqrt_tier2_avx2,
+                           fast_inv_sqrt_rsqrt_tier2_avx512, x.data(), y.data(),
+                           output.data(), inv_sqrt_std, inv_sqrt_ref);
+        RUN_UNARY_SOA_TIER("fast_inv_sqrt_rsqrt", "High-Prec",
+                           fast_inv_sqrt_rsqrt_tier3_scalar,
+                           fast_inv_sqrt_rsqrt_tier3_avx2,
+                           fast_inv_sqrt_rsqrt_tier3_avx512, x.data(), y.data(),
+                           output.data(), inv_sqrt_std, inv_sqrt_ref);
 
         print_markdown();
         write_json_report(runtime_avx2, runtime_avx512);

@@ -1,5 +1,11 @@
 #include "FastMathKernels.h"
+#include "FastMathDispatch.h"
 #include "FastMathScalarOperations.h"
+
+#include "Kernels/fast_rsqrt_kernels.hpp"
+#include "Kernels/fast_exp_decay_kernels.hpp"
+#include "Kernels/fast_erf_kernels.hpp"
+#include "Kernels/fast_gaussian_kernels.hpp"
 
 #include <immintrin.h>
 
@@ -47,6 +53,12 @@ __m256 UnaryValue(EFastMathUnaryOperation operation, __m256 value) noexcept
         return SigmoidValue(value);
     case EFastMathUnaryOperation::SiLU:
         return _mm256_mul_ps(value, SigmoidValue(value));
+    case EFastMathUnaryOperation::Erf:
+        return fast_erf_tier1_avx2(value);
+    case EFastMathUnaryOperation::Gaussian:
+        return fast_gaussian_tier2_avx2(value);
+    case EFastMathUnaryOperation::Rsqrt:
+        return fast_rsqrt_tier2_avx2(value);
     case EFastMathUnaryOperation::GELU:
         return GELUValue(value);
     }
@@ -76,52 +88,12 @@ __m256 BinaryValue(
                 _mm256_mul_ps(inverseRoot, inverseRoot), oneAndHalf));
         return _mm256_and_ps(_mm256_mul_ps(d2, inverseRoot), positive);
     }
+    case EFastMathBinaryOperation::Hypot:
+        return fast_hypot_tier3_avx2(first, second);
     case EFastMathBinaryOperation::Pow:
         return fast_pow_tier3_avx2(first, second);
     }
     return first;
-}
-
-__m256 RefinedRsqrt(__m256 value) noexcept
-{
-    const __m256 half = _mm256_set1_ps(0.5f);
-    const __m256 oneAndHalf = _mm256_set1_ps(1.5f);
-    __m256 reciprocalRoot = _mm256_rsqrt_ps(value);
-    const __m256 square = _mm256_mul_ps(reciprocalRoot, reciprocalRoot);
-    reciprocalRoot = _mm256_mul_ps(
-        reciprocalRoot,
-        _mm256_fnmadd_ps(
-            _mm256_mul_ps(half, value), square, oneAndHalf));
-    return reciprocalRoot;
-}
-
-__m256 AccurateNegativeExp(__m256 value) noexcept
-{
-    const __m256 one = _mm256_set1_ps(1.0f);
-    const __m256 log2e = _mm256_set1_ps(1.4426950408889634f);
-    const __m256 ln2High = _mm256_set1_ps(0.693145751953125f);
-    const __m256 ln2Low = _mm256_set1_ps(1.428606765330187e-6f);
-    __m256 exponent = _mm256_mul_ps(value, log2e);
-    exponent = _mm256_round_ps(
-        exponent, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
-    __m256 remainder = _mm256_fnmadd_ps(exponent, ln2High, value);
-    remainder = _mm256_fnmadd_ps(exponent, ln2Low, remainder);
-    __m256 polynomial = _mm256_set1_ps(1.0f / 720.0f);
-    polynomial = _mm256_fmadd_ps(
-        polynomial, remainder, _mm256_set1_ps(1.0f / 120.0f));
-    polynomial = _mm256_fmadd_ps(
-        polynomial, remainder, _mm256_set1_ps(1.0f / 24.0f));
-    polynomial = _mm256_fmadd_ps(
-        polynomial, remainder, _mm256_set1_ps(1.0f / 6.0f));
-    polynomial = _mm256_fmadd_ps(
-        polynomial, remainder, _mm256_set1_ps(0.5f));
-    polynomial = _mm256_fmadd_ps(polynomial, remainder, one);
-    polynomial = _mm256_fmadd_ps(polynomial, remainder, one);
-    const __m256i exponentBits = _mm256_slli_epi32(
-        _mm256_add_epi32(
-            _mm256_cvttps_epi32(exponent), _mm256_set1_epi32(127)),
-        23);
-    return _mm256_mul_ps(polynomial, _mm256_castsi256_ps(exponentBits));
 }
 
 }
@@ -216,7 +188,7 @@ void FastMathAVX2Distance3D(
             z, z, _mm256_fmadd_ps(y, y, _mm256_mul_ps(x, x)));
         const __m256 positive = _mm256_cmp_ps(d2, zero, _CMP_GT_OQ);
         const __m256 safeD2 = _mm256_blendv_ps(one, d2, positive);
-        const __m256 reciprocalRoot = RefinedRsqrt(safeD2);
+        const __m256 reciprocalRoot = fast_rsqrt_tier2_avx2(safeD2);
         const __m256 distance = _mm256_and_ps(
             _mm256_mul_ps(d2, reciprocalRoot), positive);
         _mm256_storeu_ps(output + index, distance);
@@ -245,7 +217,7 @@ void FastMathAVX2Normalize3D(
             z, z, _mm256_fmadd_ps(y, y, _mm256_mul_ps(x, x)));
         const __m256 positive = _mm256_cmp_ps(d2, zero, _CMP_GT_OQ);
         const __m256 safeD2 = _mm256_blendv_ps(one, d2, positive);
-        const __m256 inverseLength = RefinedRsqrt(safeD2);
+        const __m256 inverseLength = fast_rsqrt_tier2_avx2(safeD2);
         _mm256_storeu_ps(
             outputX + index, _mm256_and_ps(_mm256_mul_ps(x, inverseLength), positive));
         _mm256_storeu_ps(
@@ -276,7 +248,7 @@ void FastMathAVX2ExpDecay(
                     _mm256_loadu_ps(deltaTime + index)),
                 zero),
             twenty);
-        const __m256 decay = AccurateNegativeExp(_mm256_sub_ps(zero, x));
+        const __m256 decay = fast_exp_decay_tier2_avx2(x);
         const __m256 alpha = _mm256_sub_ps(one, decay);
         const __m256 c = _mm256_loadu_ps(current + index);
         const __m256 t = _mm256_loadu_ps(target + index);
@@ -405,7 +377,7 @@ void FastMathAVX2QuatSlerp(
             q3, q3,
             _mm256_fmadd_ps(
                 q2, q2, _mm256_fmadd_ps(q1, q1, _mm256_mul_ps(q0, q0))));
-        const __m256 inverseLength = RefinedRsqrt(lengthSquared);
+        const __m256 inverseLength = fast_rsqrt_tier2_avx2(lengthSquared);
         q0 = _mm256_mul_ps(q0, inverseLength);
         q1 = _mm256_mul_ps(q1, inverseLength);
         q2 = _mm256_mul_ps(q2, inverseLength);
@@ -433,7 +405,7 @@ void FastMathAVX2GravityFalloff(
     for (; index + 8 <= count; index += 8) {
         const __m256 d2 = _mm256_add_ps(
             _mm256_max_ps(_mm256_loadu_ps(distanceSquared + index), zero), eps);
-        const __m256 inverseRoot = RefinedRsqrt(d2);
+        const __m256 inverseRoot = fast_rsqrt_tier2_avx2(d2);
         _mm256_storeu_ps(
             output + index,
             _mm256_mul_ps(_mm256_mul_ps(inverseRoot, inverseRoot), inverseRoot));

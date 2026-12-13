@@ -1,5 +1,11 @@
 #include "FastMathKernels.h"
+#include "FastMathDispatch.h"
 #include "FastMathScalarOperations.h"
+
+#include "Kernels/fast_rsqrt_kernels.hpp"
+#include "Kernels/fast_exp_decay_kernels.hpp"
+#include "Kernels/fast_erf_kernels.hpp"
+#include "Kernels/fast_gaussian_kernels.hpp"
 
 #include <immintrin.h>
 
@@ -46,6 +52,12 @@ __m512 UnaryValue(EFastMathUnaryOperation operation, __m512 value) noexcept
         return SigmoidValue(value);
     case EFastMathUnaryOperation::SiLU:
         return _mm512_mul_ps(value, SigmoidValue(value));
+    case EFastMathUnaryOperation::Erf:
+        return fast_erf_tier1_avx512(value);
+    case EFastMathUnaryOperation::Gaussian:
+        return fast_gaussian_tier2_avx512(value);
+    case EFastMathUnaryOperation::Rsqrt:
+        return fast_rsqrt_tier2_avx512(value);
     case EFastMathUnaryOperation::GELU:
         return GELUValue(value);
     }
@@ -75,52 +87,12 @@ __m512 BinaryValue(
                 _mm512_mul_ps(inverseRoot, inverseRoot), oneAndHalf));
         return _mm512_maskz_mov_ps(positive, _mm512_mul_ps(d2, inverseRoot));
     }
+    case EFastMathBinaryOperation::Hypot:
+        return fast_hypot_tier3_avx512(first, second);
     case EFastMathBinaryOperation::Pow:
         return fast_pow_tier3_avx512(first, second);
     }
     return first;
-}
-
-__m512 RefinedRsqrt(__m512 value) noexcept
-{
-    const __m512 half = _mm512_set1_ps(0.5f);
-    const __m512 oneAndHalf = _mm512_set1_ps(1.5f);
-    __m512 reciprocalRoot = _mm512_rsqrt14_ps(value);
-    const __m512 square = _mm512_mul_ps(reciprocalRoot, reciprocalRoot);
-    reciprocalRoot = _mm512_mul_ps(
-        reciprocalRoot,
-        _mm512_fnmadd_ps(
-            _mm512_mul_ps(half, value), square, oneAndHalf));
-    return reciprocalRoot;
-}
-
-__m512 AccurateNegativeExp(__m512 value) noexcept
-{
-    const __m512 one = _mm512_set1_ps(1.0f);
-    const __m512 log2e = _mm512_set1_ps(1.4426950408889634f);
-    const __m512 ln2High = _mm512_set1_ps(0.693145751953125f);
-    const __m512 ln2Low = _mm512_set1_ps(1.428606765330187e-6f);
-    __m512 exponent = _mm512_mul_ps(value, log2e);
-    exponent = _mm512_roundscale_ps(
-        exponent, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
-    __m512 remainder = _mm512_fnmadd_ps(exponent, ln2High, value);
-    remainder = _mm512_fnmadd_ps(exponent, ln2Low, remainder);
-    __m512 polynomial = _mm512_set1_ps(1.0f / 720.0f);
-    polynomial = _mm512_fmadd_ps(
-        polynomial, remainder, _mm512_set1_ps(1.0f / 120.0f));
-    polynomial = _mm512_fmadd_ps(
-        polynomial, remainder, _mm512_set1_ps(1.0f / 24.0f));
-    polynomial = _mm512_fmadd_ps(
-        polynomial, remainder, _mm512_set1_ps(1.0f / 6.0f));
-    polynomial = _mm512_fmadd_ps(
-        polynomial, remainder, _mm512_set1_ps(0.5f));
-    polynomial = _mm512_fmadd_ps(polynomial, remainder, one);
-    polynomial = _mm512_fmadd_ps(polynomial, remainder, one);
-    const __m512i exponentBits = _mm512_slli_epi32(
-        _mm512_add_epi32(
-            _mm512_cvttps_epi32(exponent), _mm512_set1_epi32(127)),
-        23);
-    return _mm512_mul_ps(polynomial, _mm512_castsi512_ps(exponentBits));
 }
 
 }
@@ -215,7 +187,7 @@ void FastMathAVX512Distance3D(
             z, z, _mm512_fmadd_ps(y, y, _mm512_mul_ps(x, x)));
         const __mmask16 positive = _mm512_cmp_ps_mask(d2, zero, _CMP_GT_OQ);
         const __m512 safeD2 = _mm512_mask_blend_ps(positive, one, d2);
-        const __m512 reciprocalRoot = RefinedRsqrt(safeD2);
+        const __m512 reciprocalRoot = fast_rsqrt_tier2_avx512(safeD2);
         const __m512 distance = _mm512_maskz_mov_ps(
             positive, _mm512_mul_ps(d2, reciprocalRoot));
         _mm512_storeu_ps(output + index, distance);
@@ -244,7 +216,7 @@ void FastMathAVX512Normalize3D(
             z, z, _mm512_fmadd_ps(y, y, _mm512_mul_ps(x, x)));
         const __mmask16 positive = _mm512_cmp_ps_mask(d2, zero, _CMP_GT_OQ);
         const __m512 safeD2 = _mm512_mask_blend_ps(positive, one, d2);
-        const __m512 inverseLength = RefinedRsqrt(safeD2);
+        const __m512 inverseLength = fast_rsqrt_tier2_avx512(safeD2);
         _mm512_storeu_ps(
             outputX + index,
             _mm512_maskz_mov_ps(positive, _mm512_mul_ps(x, inverseLength)));
@@ -278,7 +250,7 @@ void FastMathAVX512ExpDecay(
                     _mm512_loadu_ps(deltaTime + index)),
                 zero),
             twenty);
-        const __m512 decay = AccurateNegativeExp(_mm512_sub_ps(zero, x));
+        const __m512 decay = fast_exp_decay_tier2_avx512(x);
         const __m512 alpha = _mm512_sub_ps(one, decay);
         const __m512 c = _mm512_loadu_ps(current + index);
         const __m512 t = _mm512_loadu_ps(target + index);
@@ -407,7 +379,7 @@ void FastMathAVX512QuatSlerp(
             q3, q3,
             _mm512_fmadd_ps(
                 q2, q2, _mm512_fmadd_ps(q1, q1, _mm512_mul_ps(q0, q0))));
-        const __m512 inverseLength = RefinedRsqrt(lengthSquared);
+        const __m512 inverseLength = fast_rsqrt_tier2_avx512(lengthSquared);
         q0 = _mm512_mul_ps(q0, inverseLength);
         q1 = _mm512_mul_ps(q1, inverseLength);
         q2 = _mm512_mul_ps(q2, inverseLength);
@@ -435,7 +407,7 @@ void FastMathAVX512GravityFalloff(
     for (; index + 16 <= count; index += 16) {
         const __m512 d2 = _mm512_add_ps(
             _mm512_max_ps(_mm512_loadu_ps(distanceSquared + index), zero), eps);
-        const __m512 inverseRoot = RefinedRsqrt(d2);
+        const __m512 inverseRoot = fast_rsqrt_tier2_avx512(d2);
         _mm512_storeu_ps(
             output + index,
             _mm512_mul_ps(_mm512_mul_ps(inverseRoot, inverseRoot), inverseRoot));

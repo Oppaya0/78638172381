@@ -174,6 +174,9 @@ bool ValidUnaryOperation(EFastMathUnaryOperation operation) noexcept
     case EFastMathUnaryOperation::Sigmoid:
     case EFastMathUnaryOperation::SiLU:
     case EFastMathUnaryOperation::GELU:
+    case EFastMathUnaryOperation::Erf:
+    case EFastMathUnaryOperation::Gaussian:
+    case EFastMathUnaryOperation::Rsqrt:
         return true;
     }
     return false;
@@ -185,6 +188,7 @@ bool ValidBinaryOperation(EFastMathBinaryOperation operation) noexcept
     case EFastMathBinaryOperation::Atan2:
     case EFastMathBinaryOperation::Distance2D:
     case EFastMathBinaryOperation::Pow:
+    case EFastMathBinaryOperation::Hypot:
         return true;
     }
     return false;

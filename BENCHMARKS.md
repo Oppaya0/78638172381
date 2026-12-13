@@ -1,12 +1,12 @@
 # Fast-Math & Physics Kernel Crafter — Benchmarks
 
-**Generated:** 2026-12-13T13:36:53Z
+**Generated:** 2026-12-13T14:16:10Z
 
-## Benchmark results — generated 2026-12-13T13:36:53Z
+## Benchmark results — generated 2026-12-13T14:16:10Z
 
 **Target:** AMD Ryzen 5 7600X / Zen 4 Native AVX-512. Cycles are the optimizer's instruction-cost estimates, not measured hardware cycle counters.
 
-### Hall of Fame
+### Hall of Fame (theoretical optimizer estimates — not measured hardware results; see the native table below)
 
 | Preset | Best tier | Cycles (optimizer estimate) | Mean error | Max error | Composite score |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -32,6 +32,34 @@
 
 Composite score = `0.75 × mean error + 0.25 × max error`; lower is better. Errors retain the unit reported by the benchmark.
 
+## Native Zen 4 benchmark
+
+### Native Zen 4 hardware results (measured)
+
+| Family | Input domain | std ns/elem | AVX2 ns/elem (×std) | AVX-512 ns/elem (×std) | Best tier | Mean abs err | Max abs err | Max rel % |
+| --- | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| fast_exp | src/config.py [-10, 0] with zero and negative near-zero edges | 1.36 | 0.132 (10.3×) | 0.146 (9.31×) | Balanced | 2.3e-07 | 4.09e-06 | 0.000551 |
+| fast_gelu | src/config.py [-4, 4] with signed near-zero edges | 11.1 | 0.165 (67.1×) | 0.165 (67.2×) | Balanced | 0.00834 | 0.0222 | 966 |
+| fast_silu | src/config.py [-6, 6] with signed near-zero edges | 2.51 | 0.165 (15.2×) | 0.116 (21.6×) | Ultra-Fast | 0.00869 | 0.0213 | 102 |
+| fast_rsqrt | src/config.py log-grid [0.01, 1000] plus positive 0.0001 and 10000 edges | 0.531 | 0.0721 (7.36×) | 0.0828 (6.41×) | Balanced | 2.61e-06 | 0.000108 | 0.00029 |
+| fast_sigmoid | src/config.py [-8, 8] with signed near-zero edges | 1.8 | 0.167 (10.7×) | 0.131 (13.7×) | Ultra-Fast | 0.000366 | 0.00247 | 100 |
+| fast_atan2 | src/config.py x,y in [-10, 10] including axes and origin | 13.7 | 0.315 (43.6×) | 0.177 (77.5×) | High-Prec | 7.26e-06 | 1.17e-05 | 0.0134 |
+| fast_hypot | src/config.py x,y in [-100, 100] including near-zero and large magnitudes | 1.92 | 0.282 (6.82×) | 0.166 (11.6×) | High-Prec | 8.49e-06 | 5.64e-05 | 5.9e-05 |
+| fast_pow | src/config.py x in [0.1, 10], y in [-3, 3], positive bases and in-domain edge cases | 9.82 | 0.847 (11.6×) | 0.538 (18.3×) | High-Prec | 0.000204 | 0.0223 | 0.00272 |
+| fast_sin_cos | src/config.py x in [-pi, pi] with quadrant boundaries | 9.28 | 0.266 (35×) | 0.186 (50×) | Balanced | 3.22e-08 | 1.21e-07 | 0.00874 |
+| fast_cbrt | src/config.py x in [1e-6, 1e6] on a log grid | 15.8 | 0.289 (54.7×) | 0.216 (73.3×) | High-Prec | 1.03e-06 | 2.59e-05 | 2.96e-05 |
+| fast_log | src/config.py x in [1e-6, 1e6] on a log grid | 2.89 | 0.327 (8.83×) | 0.153 (18.9×) | High-Prec | 2.18e-06 | 6.17e-06 | 0.069 |
+| fast_inv_sqrt_rsqrt | src/config.py x in [1e-4, 1e4] on a log grid | 0.519 | 0.132 (3.94×) | 0.119 (4.35×) | High-Prec | 1.64e-05 | 0.00128 | 0.000263 |
+| fast_exp_decay | src/config.py x in [0, 20] | 1.8 | 0.135 (13.3×) | 0.123 (14.6×) | Balanced | 9.83e-08 | 4.61e-06 | 0.000759 |
+| fast_smoothstep_hermite | src/config.py x in [0, 1] | 0.293 | 0.0548 (5.34×) | 0.0602 (4.87×) | Ultra-Fast | 1.42e-08 | 7.6e-08 | 1.58e-05 |
+| fast_quat_slerp_approx | src/config.py x,y in [0, 1] | 19.2 | 0.311 (61.8×) | 0.191 (101×) | High-Prec | 0.000119 | 0.000304 | 8.3 |
+| fast_gravity_falloff | src/config.py x in [0, 100] | 0.717 | 0.251 (2.85×) | 0.175 (4.1×) | High-Prec | 2.15e-08 | 0.000374 | 4.66e-05 |
+| fast_gaussian | src/config.py x in [-4, 4] | 1.33 | 0.0773 (17.1×) | 0.0717 (18.5×) | Ultra-Fast | 0.0189 | 0.0584 | 877 |
+| fast_erf | src/config.py x in [-4, 4] | 8.65 | 0.131 (66×) | 0.113 (76.7×) | Ultra-Fast | 0.0464 | 0.0756 | 16.5 |
+| fast_bessel_j0 | src/config.py x in [0, 15] | 21.4 | 0.128 (167×) | 0.0888 (241×) | High-Prec | 0.00512 | 0.013 | 662 |
+
+Compiler: `Clang 23.1.7 (https://github.com/llvm/llvm-project 6532c21545b74e8dbc62183785d397da73e2442e)`. Timings are median ns/elem over 1,048,576 elements (1 warmup + 3 measured passes); errors are against double-precision reference formulas. Full per-tier rows: [`bench/native_bench_results.json`](./bench/native_bench_results.json).
+
 ### Open-source reference comparisons
 
 | Preset | Current cycles (optimizer estimate) | Current mean error | Current max error | Free reference and published result | Source |
@@ -54,11 +82,4 @@ Composite score = `0.75 × mean error + 0.25 × max error`; lower is better. Err
 
 Reference figures retain their original domain and measurement qualifiers; published cycle counts are included only where the cited source reports them. The 4% to 8% PJRC claim and the fifth-order minimax ranges are legacy report entries without verified source coefficients or test domains. The rsqrt Newton–Raphson bound is for ideal arithmetic and excludes floating-point rounding. SLEEF's published accuracy bounds apply to supported accurate-function variants, and its benchmark documentation uses a separate Intel Core i7-6700 setup.
 
-Refresh this report and the README chart with `python scripts/generate_report.py`. Chart generation requires Pillow (`python -m pip install pillow`).
-
-
-## Native Zen 4 benchmark
-
-Run `.\bench\run_bench.ps1` from PowerShell to compile and execute [`bench/bench_zen4.cpp`](./bench/bench_zen4.cpp). The script uses MSVC `/O2 /arch:AVX512 /fp:fast` when available, or Clang/GCC with `-O3 -march=znver4 -ffast-math`. It benchmarks every available kernel tier in scalar, AVX2, and AVX-512 forms, alongside the matching standard-library baseline, and writes [`bench/native_bench_results.json`](./bench/native_bench_results.json).
-
-The native run uses 1,048,576 64-byte-aligned floats per input/output array, one warmup, and three measured passes (median). Accuracy is measured against double-precision reference formulas; ULP distance compares the float output to the reference rounded to float. Relative error uses a denominator floor of `1e-3` so zero-valued references remain representable. Preset domains follow [`src/config.py`](./src/config.py), with finite edge values added around zero and at safe positive magnitudes for `fast_rsqrt` and `fast_pow`; inputs are checked for non-finite values before timing. Native measurements are machine-specific and are separate from the optimizer-estimated cycle figures above.
+Refresh this report and the README chart with `python scripts/generate_report.py`. The native Zen 4 table above is rendered directly from `bench/native_bench_results.json` (Clang is the primary benchmark compiler — see `bench/run_bench.ps1`); regenerate it with `.\bench\run_bench.ps1 -Compiler Clang`. The Hall-of-Fame figures earlier in this file are theoretical optimizer estimates and are kept separate from the measured hardware results. Chart generation requires Pillow (`python -m pip install pillow`).

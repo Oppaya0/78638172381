@@ -250,6 +250,39 @@ void UBatchFastMathLibrary::BatchGELU(
     RunUnary(EFastMathUnaryOperation::GELU, Values, OutValues, TEXT("BatchGELU"));
 }
 
+void UBatchFastMathLibrary::BatchErf(
+    const TArray<float>& Values, TArray<float>& OutValues)
+{
+    RunUnary(EFastMathUnaryOperation::Erf, Values, OutValues, TEXT("BatchErf"));
+}
+
+void UBatchFastMathLibrary::BatchGaussian(
+    const TArray<float>& Values, TArray<float>& OutValues)
+{
+    RunUnary(
+        EFastMathUnaryOperation::Gaussian, Values, OutValues, TEXT("BatchGaussian"));
+}
+
+void UBatchFastMathLibrary::BatchRsqrt(
+    const TArray<float>& Values, TArray<float>& OutValues)
+{
+    RunUnary(EFastMathUnaryOperation::Rsqrt, Values, OutValues, TEXT("BatchRsqrt"));
+}
+
+void UBatchFastMathLibrary::BatchHypot(
+    const TArray<float>& X, const TArray<float>& Y, TArray<float>& OutValues)
+{
+    if (!SameCount(TEXT("BatchHypot"), X.Num(), Y.Num())) {
+        return;
+    }
+    OutValues.SetNumUninitialized(X.Num());
+    if (!FastMathBatchBinary(
+            EFastMathBinaryOperation::Hypot, X.GetData(), Y.GetData(),
+            OutValues.GetData(), static_cast<std::size_t>(X.Num()))) {
+        UE_LOG(LogTemp, Error, TEXT("FastMathSIMD BatchHypot received an invalid buffer."));
+    }
+}
+
 FString UBatchFastMathLibrary::GetActiveSIMDInstructionSet()
 {
     return FString(UTF8_TO_TCHAR(FastMathGetActiveSIMDInstructionSet()));

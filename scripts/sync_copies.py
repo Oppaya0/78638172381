@@ -1,7 +1,8 @@
 """Sync kernel header copies: include/ -> best_hpp/ and plugin Private/Kernels/.
 
 include/ is the source of truth (written by sync_hof.write_preset_header).
-Plugin only ships the 11 headers it already had; best_hpp mirrors all 19.
+Plugin ships the subset its TUs include (11 originals + erf/gaussian and the
+remaining families added later); best_hpp mirrors all 19.
 Run: python scripts/sync_copies.py [--check]
 """
 import argparse
