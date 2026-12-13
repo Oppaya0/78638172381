@@ -280,6 +280,11 @@ def main():
         timestamp = time.strftime("%H%M%S")
         for filename in os.listdir(INCLUDE_DIR):
             if filename.endswith("_kernels.hpp"):
+                # Keep only the newest snapshot per preset: prune older
+                # timestamped copies so bench/results does not grow forever.
+                prefix = filename[: -len("_kernels.hpp")]
+                for stale in RESULTS_DIR.glob(f"{prefix}_kernels_*.hpp"):
+                    stale.unlink(missing_ok=True)
                 new_name = filename.replace(
                     "_kernels.hpp", f"_{timestamp}.hpp"
                 )
