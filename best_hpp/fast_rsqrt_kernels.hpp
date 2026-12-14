@@ -74,7 +74,7 @@ inline __m512 fast_rsqrt_tier1_avx512(__m512 x) noexcept {
 }
 #endif
 
-// Balanced (6..12 тактов) | Cycles: 11 | Mean Err: 0.00014545230081100056% | Max Err: 0.00028833513677350216% | Domain: x in [0.01, 1000]
+// Balanced (6..12 тактов) | Cycles: 11 | Mean Err: 0.00014545230081100047% | Max Err: 0.00028833513677350216% | Domain: x in [0.01, 1000]
 inline float fast_rsqrt_tier2_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;

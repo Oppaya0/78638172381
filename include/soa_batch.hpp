@@ -1,9 +1,9 @@
 #pragma once
 // SIMD-friendly SoA batch API: 64B-aligned, 16-wide AVX-512 / 8-wide AVX2.
 // Scalar tails route to std:: functions (library scalar kernels are slower than <cmath>).
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cmath>
 #include <immintrin.h>
 #if defined(_MSC_VER)
 #include <malloc.h>

@@ -19,32 +19,32 @@
 #include <vector>
 
 #if defined(_MSC_VER)
-#include <malloc.h>
 #include <intrin.h>
+#include <malloc.h>
 #else
 #include <mm_malloc.h>
 #endif
 
-#include "../include/fast_atan2_kernels.hpp"
-#include "../include/fast_exp_kernels.hpp"
-#include "../include/fast_gelu_kernels.hpp"
-#include "../include/fast_hypot_kernels.hpp"
-#include "../include/fast_pow_kernels.hpp"
-#include "../include/fast_rsqrt_kernels.hpp"
-#include "../include/fast_sigmoid_kernels.hpp"
-#include "../include/fast_sin_cos_kernels.hpp"
-#include "../include/fast_silu_kernels.hpp"
-#include "../include/fast_cbrt_kernels.hpp"
-#include "../include/fast_log_kernels.hpp"
-#include "../include/fast_erf_kernels.hpp"
-#include "../include/fast_gaussian_kernels.hpp"
-#include "../include/fast_bessel_j0_kernels.hpp"
-#include "../include/fast_exp_decay_kernels.hpp"
-#include "../include/fast_gravity_falloff_kernels.hpp"
-#include "../include/fast_quat_slerp_approx_kernels.hpp"
-#include "../include/fast_smoothstep_hermite_kernels.hpp"
-#include "../include/fast_inv_sqrt_rsqrt_kernels.hpp"
-#include "../include/soa_batch.hpp"
+#include "fast_atan2_kernels.hpp"
+#include "fast_bessel_j0_kernels.hpp"
+#include "fast_cbrt_kernels.hpp"
+#include "fast_erf_kernels.hpp"
+#include "fast_exp_decay_kernels.hpp"
+#include "fast_exp_kernels.hpp"
+#include "fast_gaussian_kernels.hpp"
+#include "fast_gelu_kernels.hpp"
+#include "fast_gravity_falloff_kernels.hpp"
+#include "fast_hypot_kernels.hpp"
+#include "fast_inv_sqrt_rsqrt_kernels.hpp"
+#include "fast_log_kernels.hpp"
+#include "fast_pow_kernels.hpp"
+#include "fast_quat_slerp_approx_kernels.hpp"
+#include "fast_rsqrt_kernels.hpp"
+#include "fast_sigmoid_kernels.hpp"
+#include "fast_silu_kernels.hpp"
+#include "fast_sin_cos_kernels.hpp"
+#include "fast_smoothstep_hermite_kernels.hpp"
+#include "soa_batch.hpp"
 
 // fast_exp_decay tier-3 kernels omit the "_tier3_" infix; alias them so the
 // uniform RUN_*_TIER macros below can name all three implementations.
