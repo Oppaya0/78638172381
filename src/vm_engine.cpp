@@ -1,14 +1,11 @@
+#define VM_ENGINE_BUILDING_DLL
+#include "vm_engine.h"
+
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <algorithm>
 #include <limits>
-
-#if defined(_MSC_VER)
-#define EXPORT extern "C" __declspec(dllexport)
-#else
-#define EXPORT extern "C"
-#endif
 
 static inline int32_t f2i(float v) noexcept {
     int32_t i;
@@ -19,6 +16,18 @@ static inline int32_t f2i(float v) noexcept {
 static inline float i2f(int32_t i) noexcept {
     float v;
     std::memcpy(&v, &i, sizeof(int32_t));
+    return v;
+}
+
+// Mirror vm_core.clamp_finite_i2f / generated code: exponent-all-ones
+// (Inf/NaN) bit patterns clamp to signed FLT_MAX instead of propagating.
+static inline float clamp_finite_i2f(int32_t bits) noexcept {
+    uint32_t u = static_cast<uint32_t>(bits);
+    if ((u & 0x7f800000u) == 0x7f800000u) {
+        u = (u & 0x80000000u) | 0x7f7fffffu;
+    }
+    float v;
+    std::memcpy(&v, &u, sizeof(float));
     return v;
 }
 
@@ -67,6 +76,23 @@ static inline float atan2_octant(float x, float y) noexcept {
     return angle;
 }
 
+// ABI bounds: the interpreter trusts prog/consts shapes only after this
+// pass. Register operands must address the 12-entry regs file built in
+// eval_point (0..3 writable, 4=x, 5=y, 6..11=c0..c5); destinations must
+// be writable registers.
+static inline bool valid_program(const int32_t* prog, int prog_len) noexcept {
+    if (prog == nullptr || prog_len <= 0 || prog_len > 1024) return false;
+    for (int i = 0; i < prog_len; ++i) {
+        const int32_t* ins = prog + i * 5;
+        if (ins[0] < 0 || ins[0] > 24) return false;
+        if (ins[1] < 0 || ins[1] >= 4) return false;
+        if (ins[2] < 0 || ins[2] >= 12) return false;
+        if (ins[3] < 0 || ins[3] >= 12) return false;
+        if (ins[4] < 0 || ins[4] >= 12) return false;
+    }
+    return true;
+}
+
 static inline bool eval_point(
     const int32_t* prog, int prog_len, const float* consts,
     float x, float y, float& out_r0, float& out_r1
@@ -100,13 +126,18 @@ static inline bool eval_point(
             case 8: res = std::fabs(v1); break;
             case 9: res = v1 < v2 ? v1 : v2; break;
             case 10: res = v1 > v2 ? v1 : v2; break;
-            case 11: res = i2f(f2i(v2) - (f2i(v1) >> 1)); break;
-            case 12: res = i2f(f2i(v1) ^ f2i(v2)); break;
-            case 13: res = i2f(f2i(v1) & f2i(v2)); break;
-            case 14: res = i2f(f2i(v1) >> 1); break;
+            case 11: res = clamp_finite_i2f(f2i(v2) - (f2i(v1) >> 1)); break;
+            case 12: res = clamp_finite_i2f(f2i(v1) ^ f2i(v2)); break;
+            case 13: res = clamp_finite_i2f(f2i(v1) & f2i(v2)); break;
+            case 14: res = clamp_finite_i2f(f2i(v1) >> 1); break;
             case 15:
-                if (v1 >= -2147483000.0f && v1 <= 2147483000.0f) res = i2f(static_cast<int32_t>(v1));
-                else return false;
+                // Match vm_core/scalar codegen: in-range finite -> trunc
+                // int bits (then clamped), otherwise 0.0f. Never aborts.
+                if (std::isfinite(v1) && v1 >= -2147483648.0f && v1 < 2147483648.0f) {
+                    res = clamp_finite_i2f(static_cast<int32_t>(v1));
+                } else {
+                    res = 0.0f;
+                }
                 break;
             case 16: res = static_cast<float>(f2i(v1)); break;
             case 17: res = (v1 < 0.0f) ? v2 : regs[prog[i * 5 + 4]]; break;
@@ -143,12 +174,13 @@ static inline bool eval_point(
             case 21: res = std::nearbyint(v1); break;
             case 22: sincos_reduced(v1, res, regs[1]); break;
             case 23: {
-                const int32_t mb = f2i(std::fabs(v1));
-                if (mb == 0) res = 0.0f;
-                else {
-                    res = i2f(mb / 3 + 0x2a5137a0);
-                    if (v1 < 0.0f) res = i2f(f2i(res) | static_cast<int32_t>(0x80000000u));
-                }
+                // Match vm_core/codegen: sign bit preserved bit-exactly
+                // (incl. -0.0); magnitude bits /3 + seed, sign re-applied.
+                const int32_t raw = f2i(v1);
+                const int32_t sign = raw & static_cast<int32_t>(0x80000000u);
+                const int32_t magnitude_bits = f2i(std::fabs(v1)) & 0x7fffffff;
+                const int32_t estimate_bits = magnitude_bits / 3 + 0x2a5137a0;
+                res = i2f((estimate_bits & 0x7fffffff) | sign);
                 break;
             }
             case 24: res = atan2_octant(v1, v2); break;
@@ -164,10 +196,14 @@ static inline bool eval_point(
     return true;
 }
 
-EXPORT int eval_batch(
+VM_ENGINE_API int eval_batch(
     const int32_t* prog, int prog_len, const float* consts,
     const float* X, const float* Y, float* out, int n, int is_pair
 ) {
+    if (!valid_program(prog, prog_len) || consts == nullptr ||
+        X == nullptr || Y == nullptr || out == nullptr || n < 0) {
+        return 0;
+    }
     int ok = 1;
     #pragma omp parallel for reduction(&:ok) schedule(static) if(n >= 4096)
     for (int i = 0; i < n; ++i) {
@@ -187,17 +223,29 @@ EXPORT int eval_batch(
     return ok;
 }
 
-EXPORT void run_exam(
+VM_ENGINE_API void run_exam(
     const int32_t* prog, int prog_len, const float* consts,
     const float* X, const float* Y, const float* Z_val,
     int n, int is_pair, int use_abs_error, double* out_mean, double* out_max
 ) {
+    if (!valid_program(prog, prog_len) || consts == nullptr ||
+        X == nullptr || Y == nullptr || Z_val == nullptr ||
+        out_mean == nullptr || out_max == nullptr || n < 0) {
+        if (out_mean != nullptr) *out_mean = std::numeric_limits<double>::infinity();
+        if (out_max != nullptr) *out_max = std::numeric_limits<double>::infinity();
+        return;
+    }
     double sum_err = 0.0;
     double max_err = 0.0;
     int invalid = 0;
 
-    #pragma omp parallel for reduction(+:sum_err) reduction(|:invalid) schedule(static)
-    for (int i = 0; i < n; ++i) {
+    // MSVC classic OpenMP lacks reduction(max:); use a thread-local max
+    // merged once per thread instead of a critical section per element.
+    #pragma omp parallel reduction(+:sum_err) reduction(|:invalid)
+    {
+        double local_max = 0.0;
+        #pragma omp for schedule(static)
+        for (int i = 0; i < n; ++i) {
         float r0 = 0.0f, r1 = 0.0f;
         if (!eval_point(prog, prog_len, consts, X[i], Y[i], r0, r1)) {
             invalid = 1;
@@ -213,9 +261,11 @@ EXPORT void run_exam(
             const double diff = std::fabs(static_cast<double>(r0) - zt);
             err = use_abs_error ? diff : (diff / std::max(std::fabs(zt), 1e-3));
         }
-        sum_err += err;
+            sum_err += err;
+            if (err > local_max) local_max = err;
+        }
         #pragma omp critical
-        { if (err > max_err) max_err = err; }
+        { if (local_max > max_err) max_err = local_max; }
     }
 
     if (invalid) {

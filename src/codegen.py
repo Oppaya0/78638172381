@@ -150,12 +150,81 @@ def _emit_sincos(mode: str, value: str) -> list:
     ]
 
 
+_ALLOWED_PP_DIRECTIVES = frozenset({"if", "ifdef", "ifndef", "else", "elif", "endif", "pragma"})
+_ALLOWED_IDENTIFIERS = frozenset({
+    # types / keywords
+    "float", "int", "unsigned", "const", "auto", "inline", "void", "return", "noexcept",
+    "if", "else", "switch", "case", "break", "default", "while",
+    "int32_t", "uint32_t", "int64_t", "uint64_t",
+    "__m256", "__m256i", "__m512", "__m512i", "__mmask16", "__mmask8",
+    "sizeof", "static_cast", "defined",
+    "__AVX2__", "__AVX512F__", "FASTMATH_SAFE_CLAMP",
+    # std:: / global math + memory (qualified or not)
+    "std", "fabs", "fmin", "fmax", "copysign", "ldexp", "nearbyint", "rint",
+    "isfinite", "signbit", "nan", "memcpy", "sqrt", "exp", "log",
+    # intrinsic imm/select constants
+    "_CMP_EQ_OQ", "_CMP_GT_OQ", "_CMP_LT_OQ", "_CMP_UNORD_Q", "_CMP_GE_OQ",
+    "_MM_CMPINT_GT", "_MM_CMPINT_LT",
+    "_MM_FROUND_NO_EXC", "_MM_FROUND_TO_NEAREST_INT",
+    "_MM_MANT_NORM_1_2", "_MM_MANT_SIGN_src",
+})
+_REGISTER_IDENT_RE = re.compile(
+    r"^(?:r\d+|c\d+|x|y|two|out_sin|out_cos|ia|ib|ir|a\d+|u|ax|ay|yi|xf|yf)$"
+    r"|^(?:ac|di|dm|e|flips|h|i|m|mn|mx|n|p|q|r|s|t|a|z|Phi|base|zero|one|absm|neg|zm|big|asym)$"
+)
+_LOCAL_IDENT_RE = re.compile(r"^_[A-Za-z0-9_]*$")
+_KERNEL_FUNC_RE = re.compile(
+    r"^[A-Za-z_][A-Za-z0-9_]*_tier\d+_(?:scalar|avx2|avx512)$"
+    r"|^[A-Za-z_][A-Za-z0-9_]*_(?:scalar|avx2|avx512)$"
+)
+_IDENTIFIER_RE = re.compile(r"[A-Za-z_]\w*")
+_STRING_LITERAL_RE = re.compile(r'"(?:\\.|[^"\\])*"')
+_LINE_COMMENT_RE = re.compile(r"//[^\n]*")
+_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+_PP_DIRECTIVE_RE = re.compile(r"(?m)^\s*#\s*([A-Za-z_]+)")
+_FORBIDDEN_RE = re.compile(r"\b(?:asm|__asm|__asm__|_asm)\b|::\s*operator\b")
+
+
+def _validate_kernel_cpp(cpp: str) -> None:
+    """Sandbox check for remotely sourced kernel bodies.
+
+    Rejects preprocessor directives other than the conditional guards the
+    generator itself emits, asm blocks, and any identifier outside the
+    arithmetic/intrinsic allowlist. Raises ValueError on violation.
+    """
+    body = _BLOCK_COMMENT_RE.sub(" ", cpp)
+    body = _LINE_COMMENT_RE.sub(" ", body)
+    body = _STRING_LITERAL_RE.sub('""', body)
+    for directive in _PP_DIRECTIVE_RE.findall(body):
+        if directive not in _ALLOWED_PP_DIRECTIVES:
+            raise ValueError(f"Forbidden preprocessor directive: #{directive}")
+    if _FORBIDDEN_RE.search(body):
+        raise ValueError("Forbidden asm/operator construct in kernel code")
+    # Strip hex literals (0x...frags) and float suffixes before scanning.
+    scan = re.sub(r"(?m)^[ \t]*#[ \t]*(?:if|ifdef|ifndef|else|elif|endif|pragma)\b[^\r\n]*", " ", body)
+    scan = re.sub(r"\b0[xX][0-9A-Fa-f]+[uUlL]*\b", "0", scan)
+    scan = re.sub(r"(?<![\w.])\d+\.\d+(?:[eE][+-]?\d+)?[fF]?\b", "0", scan)
+    scan = re.sub(r"\b\d+[fF]\b", "0", scan)
+    for ident in _IDENTIFIER_RE.findall(scan):
+        if (
+            ident in _ALLOWED_IDENTIFIERS
+            or ident.startswith("_mm256_")
+            or ident.startswith("_mm512_")
+            or _REGISTER_IDENT_RE.match(ident)
+            or _KERNEL_FUNC_RE.match(ident)
+            or _LOCAL_IDENT_RE.match(ident)
+        ):
+            continue
+        raise ValueError(f"Identifier not allowlisted in kernel code: {ident!r}")
+
+
 def sanitize_cpp_header(cpp: str) -> str:
     def normalize_integer_float(match):
         return f"{match.group('sign')}{match.group('integer')}.0f"
 
     cpp = cpp.replace("-0f", "-0.0f")
     cpp = _INTEGER_FLOAT_LITERAL.sub(normalize_integer_float, cpp)
+    _validate_kernel_cpp(cpp)
 
     lines = []
     mode = None
@@ -400,10 +469,18 @@ def _emit_body(prog: np.ndarray, consts: np.ndarray, used_regs: set, used_consts
             elif op == OP_MUL: lines.append(f"    {dst} = {p}_mul_ps({a1}, {a2});")
             elif op == OP_FMA: lines.append(f"    {dst} = {p}_fmadd_ps({a1}, {a2}, {a3});")
             elif op == OP_SEL_LT:
+                # Match vm_core/scalar: true (a1 < 0.0f) compare, not a
+                # sign-bit test (NaN lanes must select a3, -0.0 is false).
                 if mode == "avx2":
-                    lines.append(f"    {dst} = _mm256_blendv_ps({a3}, {a2}, {a1});")
+                    lines.append(
+                        f"    {dst} = _mm256_blendv_ps({a3}, {a2}, "
+                        f"_mm256_cmp_ps({a1}, _mm256_setzero_ps(), _CMP_LT_OQ));"
+                    )
                 else:
-                    lines.append(f"    {dst} = _mm512_mask_blend_ps(_mm512_movepi32_mask(_mm512_castps_si512({a1})), {a3}, {a2});")
+                    lines.append(
+                        f"    {dst} = _mm512_mask_blend_ps("
+                        f"_mm512_cmp_ps_mask({a1}, _mm512_setzero_ps(), _CMP_LT_OQ), {a3}, {a2});"
+                    )
             elif op == OP_RCP:
                 if mode == "avx2":
                     lines.append(
@@ -525,6 +602,8 @@ def _emit_body(prog: np.ndarray, consts: np.ndarray, used_regs: set, used_consts
                         "    }",
                     ])
             elif op == OP_LDEXP:
+                # Match vm_core/scalar: exponent lanes outside [-1000, 1000]
+                # (or NaN) produce NaN instead of a clamped scale.
                 if mode == "avx2":
                     lines.append(
                         f"    {{ auto _k = _mm256_min_epi32(_mm256_max_epi32(_mm256_cvttps_epi32({a2}), _mm256_set1_epi32(-149)), _mm256_set1_epi32(127)); "
@@ -532,7 +611,10 @@ def _emit_body(prog: np.ndarray, consts: np.ndarray, used_regs: set, used_consts
                         "auto _normal_bits = _mm256_slli_epi32(_mm256_add_epi32(_k, _mm256_set1_epi32(127)), 23); "
                         "auto _sub_bits = _mm256_sllv_epi32(_mm256_set1_epi32(1), _mm256_add_epi32(_k, _mm256_set1_epi32(149))); "
                         "auto _scale_bits = _mm256_blendv_epi8(_sub_bits, _normal_bits, _normal); "
-                        f"{dst} = _mm256_mul_ps({a1}, _mm256_castsi256_ps(_scale_bits)); }}"
+                        f"auto _bad = _mm256_cmp_ps({a2}, _mm256_set1_ps(-1000.0f), _CMP_LT_OQ); "
+                        f"_bad = _mm256_or_ps(_bad, _mm256_cmp_ps({a2}, _mm256_set1_ps(1000.0f), _CMP_GT_OQ)); "
+                        f"_bad = _mm256_or_ps(_bad, _mm256_cmp_ps({a2}, {a2}, _CMP_UNORD_Q)); "
+                        f"{dst} = _mm256_blendv_ps(_mm256_mul_ps({a1}, _mm256_castsi256_ps(_scale_bits)), _mm256_set1_ps(std::nan(\"\")), _bad); }}"
                     )
                 else:
                     lines.append(
@@ -541,7 +623,10 @@ def _emit_body(prog: np.ndarray, consts: np.ndarray, used_regs: set, used_consts
                         "auto _normal_bits = _mm512_slli_epi32(_mm512_add_epi32(_k, _mm512_set1_epi32(127)), 23); "
                         "auto _sub_bits = _mm512_sllv_epi32(_mm512_set1_epi32(1), _mm512_add_epi32(_k, _mm512_set1_epi32(149))); "
                         "auto _scale_bits = _mm512_mask_blend_epi32(_normal, _sub_bits, _normal_bits); "
-                        f"{dst} = _mm512_mul_ps({a1}, _mm512_castsi512_ps(_scale_bits)); }}"
+                        f"auto _bad = _mm512_cmp_ps_mask({a2}, _mm512_set1_ps(-1000.0f), _CMP_LT_OQ) "
+                        f"| _mm512_cmp_ps_mask({a2}, _mm512_set1_ps(1000.0f), _CMP_GT_OQ) "
+                        f"| _mm512_cmp_ps_mask({a2}, {a2}, _CMP_UNORD_Q); "
+                        f"{dst} = _mm512_mask_blend_ps(_bad, _mm512_mul_ps({a1}, _mm512_castsi512_ps(_scale_bits)), _mm512_set1_ps(std::nan(\"\"))); }}"
                     )
             elif op == OP_ROUND_INT:
                 if mode == "avx2":
