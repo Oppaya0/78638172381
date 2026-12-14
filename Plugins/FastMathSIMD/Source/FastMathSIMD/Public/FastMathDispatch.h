@@ -3,6 +3,7 @@
 #include "FastMathKernels.h"
 
 #include <cstddef>
+#include <cstdint>
 
 #if defined(FASTMATHSIMD_STANDALONE)
 #define FASTMATHSIMD_DISPATCH_API

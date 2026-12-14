@@ -25,6 +25,7 @@ void RunUnary(
             operation, input.GetData(), output.GetData(),
             static_cast<std::size_t>(input.Num()))) {
         UE_LOG(LogTemp, Error, TEXT("FastMathSIMD %s received an invalid buffer."), operationName);
+        output.SetNum(0);
     }
 }
 
@@ -39,6 +40,8 @@ void UBatchFastMathLibrary::BatchSinCos(
             Angles.GetData(), OutSin.GetData(), OutCos.GetData(),
             static_cast<std::size_t>(Angles.Num()))) {
         UE_LOG(LogTemp, Error, TEXT("FastMathSIMD BatchSinCos received an invalid buffer."));
+        OutSin.SetNum(0);
+        OutCos.SetNum(0);
     }
 }
 
@@ -46,6 +49,7 @@ void UBatchFastMathLibrary::BatchAtan2(
     const TArray<float>& Y, const TArray<float>& X, TArray<float>& OutAngles)
 {
     if (!SameCount(TEXT("BatchAtan2"), Y.Num(), X.Num())) {
+        OutAngles.SetNum(0);
         return;
     }
     OutAngles.SetNumUninitialized(Y.Num());
@@ -53,6 +57,7 @@ void UBatchFastMathLibrary::BatchAtan2(
             EFastMathBinaryOperation::Atan2, Y.GetData(), X.GetData(),
             OutAngles.GetData(), static_cast<std::size_t>(Y.Num()))) {
         UE_LOG(LogTemp, Error, TEXT("FastMathSIMD BatchAtan2 received an invalid buffer."));
+        OutAngles.SetNum(0);
     }
 }
 
@@ -60,6 +65,7 @@ void UBatchFastMathLibrary::BatchDistance2D(
     const TArray<float>& X, const TArray<float>& Y, TArray<float>& OutDistances)
 {
     if (!SameCount(TEXT("BatchDistance2D"), X.Num(), Y.Num())) {
+        OutDistances.SetNum(0);
         return;
     }
     OutDistances.SetNumUninitialized(X.Num());
@@ -67,6 +73,7 @@ void UBatchFastMathLibrary::BatchDistance2D(
             EFastMathBinaryOperation::Distance2D, X.GetData(), Y.GetData(),
             OutDistances.GetData(), static_cast<std::size_t>(X.Num()))) {
         UE_LOG(LogTemp, Error, TEXT("FastMathSIMD BatchDistance2D received an invalid buffer."));
+        OutDistances.SetNum(0);
     }
 }
 
@@ -75,6 +82,8 @@ void UBatchFastMathLibrary::BatchNormalize2D(
     TArray<float>& OutY)
 {
     if (!SameCount(TEXT("BatchNormalize2D"), X.Num(), Y.Num())) {
+        OutX.SetNum(0);
+        OutY.SetNum(0);
         return;
     }
     OutX.SetNumUninitialized(X.Num());
@@ -83,6 +92,8 @@ void UBatchFastMathLibrary::BatchNormalize2D(
             X.GetData(), Y.GetData(), OutX.GetData(), OutY.GetData(),
             static_cast<std::size_t>(X.Num()))) {
         UE_LOG(LogTemp, Error, TEXT("FastMathSIMD BatchNormalize2D received an invalid buffer."));
+        OutX.SetNum(0);
+        OutY.SetNum(0);
     }
 }
 
@@ -92,6 +103,7 @@ void UBatchFastMathLibrary::BatchDistance3D(
 {
     if (!SameCount(TEXT("BatchDistance3D"), X.Num(), Y.Num()) ||
         !SameCount(TEXT("BatchDistance3D"), X.Num(), Z.Num())) {
+        OutDistances.SetNum(0);
         return;
     }
     OutDistances.SetNumUninitialized(X.Num());
@@ -99,6 +111,7 @@ void UBatchFastMathLibrary::BatchDistance3D(
             X.GetData(), Y.GetData(), Z.GetData(), OutDistances.GetData(),
             static_cast<std::size_t>(X.Num()))) {
         UE_LOG(LogTemp, Error, TEXT("FastMathSIMD BatchDistance3D received an invalid buffer."));
+        OutDistances.SetNum(0);
     }
 }
 
@@ -108,6 +121,9 @@ void UBatchFastMathLibrary::BatchNormalize3D(
 {
     if (!SameCount(TEXT("BatchNormalize3D"), X.Num(), Y.Num()) ||
         !SameCount(TEXT("BatchNormalize3D"), X.Num(), Z.Num())) {
+        OutX.SetNum(0);
+        OutY.SetNum(0);
+        OutZ.SetNum(0);
         return;
     }
     OutX.SetNumUninitialized(X.Num());
@@ -117,6 +133,9 @@ void UBatchFastMathLibrary::BatchNormalize3D(
             X.GetData(), Y.GetData(), Z.GetData(), OutX.GetData(), OutY.GetData(),
             OutZ.GetData(), static_cast<std::size_t>(X.Num()))) {
         UE_LOG(LogTemp, Error, TEXT("FastMathSIMD BatchNormalize3D received an invalid buffer."));
+        OutX.SetNum(0);
+        OutY.SetNum(0);
+        OutZ.SetNum(0);
     }
 }
 
@@ -128,6 +147,7 @@ void UBatchFastMathLibrary::BatchExpDecay(
     if (!SameCount(TEXT("BatchExpDecay"), Current.Num(), Target.Num()) ||
         !SameCount(TEXT("BatchExpDecay"), Current.Num(), Lambda.Num()) ||
         !SameCount(TEXT("BatchExpDecay"), Current.Num(), DeltaTime.Num())) {
+        OutValues.SetNum(0);
         return;
     }
     OutValues.SetNumUninitialized(Current.Num());
@@ -136,6 +156,7 @@ void UBatchFastMathLibrary::BatchExpDecay(
             DeltaTime.GetData(), OutValues.GetData(),
             static_cast<std::size_t>(Current.Num()))) {
         UE_LOG(LogTemp, Error, TEXT("FastMathSIMD BatchExpDecay received an invalid buffer."));
+        OutValues.SetNum(0);
     }
 }
 
@@ -145,6 +166,7 @@ void UBatchFastMathLibrary::BatchSmoothstep(
 {
     if (!SameCount(TEXT("BatchSmoothstep"), Edge0.Num(), Edge1.Num()) ||
         !SameCount(TEXT("BatchSmoothstep"), Edge0.Num(), Values.Num())) {
+        OutValues.SetNum(0);
         return;
     }
     OutValues.SetNumUninitialized(Values.Num());
@@ -152,6 +174,7 @@ void UBatchFastMathLibrary::BatchSmoothstep(
             Edge0.GetData(), Edge1.GetData(), Values.GetData(), OutValues.GetData(),
             static_cast<std::size_t>(Values.Num()), bQuintic)) {
         UE_LOG(LogTemp, Error, TEXT("FastMathSIMD BatchSmoothstep received an invalid buffer."));
+        OutValues.SetNum(0);
     }
 }
 
@@ -172,6 +195,10 @@ void UBatchFastMathLibrary::BatchQuatSlerp(
         !SameCount(TEXT("BatchQuatSlerp"), count, BZ.Num()) ||
         !SameCount(TEXT("BatchQuatSlerp"), count, BW.Num()) ||
         !SameCount(TEXT("BatchQuatSlerp"), count, Alpha.Num())) {
+        OutX.SetNum(0);
+        OutY.SetNum(0);
+        OutZ.SetNum(0);
+        OutW.SetNum(0);
         return;
     }
     OutX.SetNumUninitialized(count);
@@ -184,6 +211,10 @@ void UBatchFastMathLibrary::BatchQuatSlerp(
             Alpha.GetData(), OutX.GetData(), OutY.GetData(), OutZ.GetData(),
             OutW.GetData(), static_cast<std::size_t>(count))) {
         UE_LOG(LogTemp, Error, TEXT("FastMathSIMD BatchQuatSlerp received an invalid buffer."));
+        OutX.SetNum(0);
+        OutY.SetNum(0);
+        OutZ.SetNum(0);
+        OutW.SetNum(0);
     }
 }
 
@@ -195,6 +226,7 @@ void UBatchFastMathLibrary::BatchGravityFalloff(
             DistanceSquared.GetData(), Epsilon, OutValues.GetData(),
             static_cast<std::size_t>(DistanceSquared.Num()))) {
         UE_LOG(LogTemp, Error, TEXT("FastMathSIMD BatchGravityFalloff requires positive epsilon."));
+        OutValues.SetNum(0);
     }
 }
 
@@ -215,6 +247,7 @@ void UBatchFastMathLibrary::BatchPow(
     TArray<float>& OutValues)
 {
     if (!SameCount(TEXT("BatchPow"), Bases.Num(), Exponents.Num())) {
+        OutValues.SetNum(0);
         return;
     }
     OutValues.SetNumUninitialized(Bases.Num());
@@ -222,6 +255,7 @@ void UBatchFastMathLibrary::BatchPow(
             EFastMathBinaryOperation::Pow, Bases.GetData(), Exponents.GetData(),
             OutValues.GetData(), static_cast<std::size_t>(Bases.Num()))) {
         UE_LOG(LogTemp, Error, TEXT("FastMathSIMD BatchPow received an invalid buffer."));
+        OutValues.SetNum(0);
     }
 }
 
@@ -273,6 +307,7 @@ void UBatchFastMathLibrary::BatchHypot(
     const TArray<float>& X, const TArray<float>& Y, TArray<float>& OutValues)
 {
     if (!SameCount(TEXT("BatchHypot"), X.Num(), Y.Num())) {
+        OutValues.SetNum(0);
         return;
     }
     OutValues.SetNumUninitialized(X.Num());
@@ -280,6 +315,7 @@ void UBatchFastMathLibrary::BatchHypot(
             EFastMathBinaryOperation::Hypot, X.GetData(), Y.GetData(),
             OutValues.GetData(), static_cast<std::size_t>(X.Num()))) {
         UE_LOG(LogTemp, Error, TEXT("FastMathSIMD BatchHypot received an invalid buffer."));
+        OutValues.SetNum(0);
     }
 }
 
