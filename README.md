@@ -54,28 +54,28 @@ evolution hyperparameters), `src/pade_refiner.py` (rational Padé activations).
 Stale pre-v6.3 headers are kept in `legacy_hpp/` for reference only.
 
 <!-- BENCHMARKS_START -->
-## Benchmarks — generated 2026-12-14T02:35:03Z
+## Benchmarks — generated 2026-12-14T02:46:09Z
 
 **Target:** AMD Ryzen 5 7600X / Zen 4 Native AVX-512. Cycle counts are optimizer estimates, not hardware counters. Measured native Zen 4 hardware results (ns/elem, speedup vs. `std::`, errors): [BENCHMARKS.md](BENCHMARKS.md).
 
 | Preset | Best tier | Cycles (est.) | Max error |
 | --- | --- | ---: | ---: |
 | fast_exp | Balanced | 11.5 | 0.000556% |
-| fast_gelu | High-Prec | 13.0 | 0.0105 abs |
-| fast_silu | Ultra-Fast | 6.0 | 0.143 abs |
+| fast_gelu | High-Prec | 13.0 | 0.0105% |
+| fast_silu | High-Prec | 14.5 | 2.87e-05% |
 | fast_rsqrt | Balanced | 11.0 | 0.000288% |
-| fast_sigmoid | High-Prec | 13.0 | 3.01e-05 abs |
+| fast_sigmoid | High-Prec | 13.0 | 3.01e-05% |
 | fast_atan2 | High-Prec | 13.0 | 1.17e-05 abs |
 | fast_hypot | High-Prec | 14.5 | 0.00724 abs |
 | fast_pow | High-Prec | 27.5 | 0.126 abs |
 | fast_sin_cos | Balanced | 8.0 | 8.94e-08 abs |
 | fast_cbrt | High-Prec | 14.0 | 3.53e-05% |
 | fast_log | High-Prec | 14.0 | 0.000298% |
-| fast_inv_sqrt_rsqrt | Balanced | 11.0 | 0.000265% |
-| fast_exp_decay | Balanced | 12.0 | 4.71e-06 abs |
+| fast_inv_sqrt_rsqrt | Balanced | 11.0 | 0.000265 abs |
+| fast_exp_decay | Balanced | 12.0 | 4.35e-06 abs |
 | fast_smoothstep_hermite | Ultra-Fast | 3.5 | 0 abs |
 | fast_quat_slerp_approx | High-Prec | 16.5 | 0.000304 abs |
-| fast_gravity_falloff | High-Prec | 17.5 | 4.63e-05% |
+| fast_gravity_falloff | High-Prec | 17.5 | 4.63e-05 abs |
 | fast_gaussian | Balanced | 7.0 | 0.0231 abs |
 | fast_erf | Ultra-Fast | 5.0 | 0.0756 abs |
 | fast_bessel_j0 | High-Prec | 21.5 | 0.013 abs |

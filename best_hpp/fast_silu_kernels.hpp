@@ -5,7 +5,7 @@
 #include <cstring>
 #include <immintrin.h>
 
-// Ultra-Fast (<= 6 тактов) | Cycles: 6 | Mean: 0.051725902946994598 abs | Max: 0.14302916401447874 abs | Domain: x in [-6, 6]
+// Ultra-Fast (<= 6 тактов) | Cycles: 6 | Mean Err: 0.051725902946994598% | Max Err: 0.14302916401447874% | Domain: x in [-6, 6]
 inline float fast_silu_tier1_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
