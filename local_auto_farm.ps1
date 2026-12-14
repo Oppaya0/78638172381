@@ -6,8 +6,9 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
-$source = Join-Path $root "bench_zen4.cpp"
-$exe = Join-Path $root "bench_zen4.exe"
+$source = Join-Path $root "bench\bench_zen4.cpp"
+$exe = Join-Path $root "bench\bench_zen4.exe"
+$includeDir = Join-Path $root "include"
 
 function Find-VsDevCmd {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
@@ -32,7 +33,7 @@ function Invoke-MsvcBuild {
 
     $compile = 'call "' + $VcVars + '" >nul && cd /d "' + $root +
         '" && cl.exe /nologo /std:c++20 /O2 /arch:AVX512 /fp:fast ' +
-        '/EHsc /I"' + $root + '" /Fe:"' + $exe + '" "' + $source + '"'
+        '/EHsc /I"' + $includeDir + '" /Fe:"' + $exe + '" "' + $source + '"'
     & $env:ComSpec /d /c $compile
     if ($LASTEXITCODE -ne 0) {
         throw "MSVC compilation failed with exit code $LASTEXITCODE."
@@ -70,32 +71,49 @@ try {
         if ($vcvars) {
             Invoke-MsvcBuild -VcVars $vcvars
         } else {
-            & cl.exe /nologo /std:c++20 /O2 /arch:AVX512 /fp:fast /EHsc `
-                "/I$root" "/Fe:$exe" $source
+            $compile = 'cl.exe /nologo /std:c++20 /O2 /arch:AVX512 /fp:fast ' +
+                '/EHsc /I"' + $includeDir + '" /Fe:"' + $exe + '" "' + $source + '"'
+            & $env:ComSpec /d /c $compile
             if ($LASTEXITCODE -ne 0) {
                 throw "MSVC compilation failed with exit code $LASTEXITCODE."
             }
         }
     } elseif ($selected -eq "Clang") {
         $compilerPath = (Get-Command clang++ -ErrorAction Stop).Source
+        $previousErrorAction = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
         & $compilerPath -std=c++20 -O3 -march=znver4 -ffast-math `
-            -I $root $source -o $exe
-        if ($LASTEXITCODE -ne 0) {
-            throw "Clang compilation failed with exit code $LASTEXITCODE."
+            -I $includeDir $source -o $exe
+        $compilerExitCode = $LASTEXITCODE
+        $ErrorActionPreference = $previousErrorAction
+        if ($compilerExitCode -ne 0) {
+            throw "Clang compilation failed with exit code $compilerExitCode."
         }
     } elseif ($selected -eq "GCC") {
         $compilerPath = (Get-Command g++ -ErrorAction Stop).Source
+        $previousErrorAction = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
         & $compilerPath -std=c++20 -O3 -march=znver4 -ffast-math `
-            -I $root $source -o $exe
-        if ($LASTEXITCODE -ne 0) {
-            throw "GCC compilation failed with exit code $LASTEXITCODE."
+            -I $includeDir $source -o $exe
+        $compilerExitCode = $LASTEXITCODE
+        $ErrorActionPreference = $previousErrorAction
+        if ($compilerExitCode -ne 0) {
+            throw "GCC compilation failed with exit code $compilerExitCode."
         }
     }
 
     if (-not (Test-Path -LiteralPath $exe)) {
         throw "Compilation did not produce $exe"
     }
-    & $exe
+    # The benchmark writes native_bench_results.json into its working directory;
+    # run it from bench/ so the tracked bench/native_bench_results.json (read by
+    # scripts/generate_report.py) is refreshed instead of a stray root-level copy.
+    Push-Location (Join-Path $root "bench")
+    try {
+        & $exe
+    } finally {
+        Pop-Location
+    }
     if ($LASTEXITCODE -ne 0) {
         throw "Benchmark exited with code $LASTEXITCODE."
     }

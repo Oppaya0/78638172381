@@ -54,7 +54,7 @@ evolution hyperparameters), `src/pade_refiner.py` (rational Padé activations).
 Stale pre-v6.3 headers are kept in `legacy_hpp/` for reference only.
 
 <!-- BENCHMARKS_START -->
-## Benchmarks — generated 2026-12-14T02:46:09Z
+## Benchmarks — generated 2026-12-14T03:00:40Z
 
 **Target:** AMD Ryzen 5 7600X / Zen 4 Native AVX-512. Cycle counts are optimizer estimates, not hardware counters. Measured native Zen 4 hardware results (ns/elem, speedup vs. `std::`, errors): [BENCHMARKS.md](BENCHMARKS.md).
 
@@ -80,29 +80,29 @@ Stale pre-v6.3 headers are kept in `legacy_hpp/` for reference only.
 | fast_erf | Ultra-Fast | 5.0 | 0.0756 abs |
 | fast_bessel_j0 | High-Prec | 21.5 | 0.013 abs |
 
-Fastest native AVX-512 tiers on this machine (vs. the standard library): fast_bessel_j0 (Ultra-Fast) 240.6×, fast_quat_slerp_approx (High-Prec) 100.6×, fast_atan2 (High-Prec) 77.5×, fast_erf (Ultra-Fast) 76.7×, fast_cbrt (High-Prec) 73.3×.
+Fastest native AVX-512 tiers on this machine (vs. the standard library): fast_bessel_j0 (Ultra-Fast) 216.4×, fast_gelu (Ultra-Fast) 139.7×, fast_erf (Ultra-Fast) 103.1×, fast_quat_slerp_approx (High-Prec) 80.5×, fast_atan2 (High-Prec) 76.2×.
 
 ### Native Zen 4 hardware results (measured, best tier per family)
 
 | Family | Input domain | AVX-512 ns/elem (×std) | AVX2 ns/elem (×std) | Max abs err | Max rel % |
 | --- | --- | ---: | ---: | ---: | ---: |
-| fast_exp | src/config.py [-10, 0] with zero and negative near-zero edges | 0.146 (9.31×) | 0.132 (10.3×) | 4.09e-06 | 0.000551 |
-| fast_gelu | src/config.py [-4, 4] with signed near-zero edges | 0.165 (67.2×) | 0.165 (67.1×) | 0.0222 | 966 |
-| fast_silu | src/config.py [-6, 6] with signed near-zero edges | 0.116 (21.6×) | 0.165 (15.2×) | 0.0213 | 102 |
-| fast_rsqrt | src/config.py log-grid [0.01, 1000] plus positive 0.0001 and 10000 edges | 0.0828 (6.41×) | 0.0721 (7.36×) | 0.000108 | 0.00029 |
-| fast_sigmoid | src/config.py [-8, 8] with signed near-zero edges | 0.131 (13.7×) | 0.167 (10.7×) | 0.00247 | 100 |
-| fast_atan2 | src/config.py x,y in [-10, 10] including axes and origin | 0.177 (77.5×) | 0.315 (43.6×) | 1.17e-05 | 0.0134 |
-| fast_hypot | src/config.py x,y in [-100, 100] including near-zero and large magnitudes | 0.166 (11.6×) | 0.282 (6.82×) | 5.64e-05 | 5.9e-05 |
-| fast_pow | src/config.py x in [0.1, 10], y in [-3, 3], positive bases and in-domain edge cases | 0.538 (18.3×) | 0.847 (11.6×) | 0.0223 | 0.00272 |
-| fast_sin_cos | src/config.py x in [-pi, pi] with quadrant boundaries | 0.186 (50×) | 0.266 (35×) | 1.21e-07 | 0.00874 |
-| fast_cbrt | src/config.py x in [1e-6, 1e6] on a log grid | 0.216 (73.3×) | 0.289 (54.7×) | 2.59e-05 | 2.96e-05 |
-| fast_log | src/config.py x in [1e-6, 1e6] on a log grid | 0.153 (18.9×) | 0.327 (8.83×) | 6.17e-06 | 0.069 |
-| fast_inv_sqrt_rsqrt | src/config.py x in [1e-4, 1e4] on a log grid | 0.119 (4.35×) | 0.132 (3.94×) | 0.00128 | 0.000263 |
-| fast_exp_decay | src/config.py x in [0, 20] | 0.123 (14.6×) | 0.135 (13.3×) | 4.61e-06 | 0.000759 |
-| fast_smoothstep_hermite | src/config.py x in [0, 1] | 0.0602 (4.87×) | 0.0548 (5.34×) | 7.6e-08 | 1.58e-05 |
-| fast_quat_slerp_approx | src/config.py x,y in [0, 1] | 0.191 (101×) | 0.311 (61.8×) | 0.000304 | 8.3 |
-| fast_gravity_falloff | src/config.py x in [0, 100] | 0.175 (4.1×) | 0.251 (2.85×) | 0.000374 | 4.66e-05 |
-| fast_gaussian | src/config.py x in [-4, 4] | 0.0717 (18.5×) | 0.0773 (17.1×) | 0.0584 | 877 |
-| fast_erf | src/config.py x in [-4, 4] | 0.113 (76.7×) | 0.131 (66×) | 0.0756 | 16.5 |
-| fast_bessel_j0 | src/config.py x in [0, 15] | 0.0888 (241×) | 0.128 (167×) | 0.013 | 662 |
+| fast_exp | src/config.py [-10, 0] with zero and negative near-zero edges | 0.115 (12×) | 0.132 (10.4×) | 4.09e-06 | 0.000551 |
+| fast_gelu | src/config.py [-4, 4] with signed near-zero edges | 0.0568 (140×) | 0.0599 (133×) | 0.0222 | 966 |
+| fast_silu | src/config.py [-6, 6] with signed near-zero edges | 0.0583 (24.2×) | 0.0608 (23.2×) | 0.143 | 1.43e+04 |
+| fast_rsqrt | src/config.py log-grid [0.01, 1000] plus positive 0.0001 and 10000 edges | 0.0562 (1.29×) | 0.0693 (1.04×) | 0.000108 | 0.00029 |
+| fast_sigmoid | src/config.py [-8, 8] with signed near-zero edges | 0.0606 (23×) | 0.0549 (25.4×) | 0.0787 | 7.87e+03 |
+| fast_atan2 | src/config.py x,y in [-10, 10] including axes and origin | 0.151 (76.2×) | 0.208 (55.3×) | 1.17e-05 | 0.0134 |
+| fast_hypot | src/config.py x,y in [-100, 100] including near-zero and large magnitudes | 0.0861 (19.8×) | 0.0961 (17.7×) | 0.0806 | 0.1 |
+| fast_pow | src/config.py x in [0.1, 10], y in [-3, 3], positive bases and in-domain edge cases | 0.422 (19.8×) | 0.684 (12.2×) | 0.0223 | 0.00272 |
+| fast_sin_cos | src/config.py x in [-pi, pi] with quadrant boundaries | 0.179 (71.6×) | 0.229 (56.2×) | 1.21e-07 | 0.00874 |
+| fast_cbrt | src/config.py x in [1e-6, 1e6] on a log grid | 0.206 (69.1×) | 0.282 (50.5×) | 2.59e-05 | 2.96e-05 |
+| fast_log | src/config.py x in [1e-6, 1e6] on a log grid | 0.145 (12.5×) | 0.223 (8.17×) | 6.17e-06 | 0.069 |
+| fast_inv_sqrt_rsqrt | src/config.py x in [1e-4, 1e4] on a log grid | 0.116 (0.58×) | 0.136 (0.495×) | 0.00128 | 0.000263 |
+| fast_exp_decay | src/config.py x in [0, 20] | 0.117 (12×) | 0.13 (10.8×) | 4.28e-06 | 0.000605 |
+| fast_smoothstep_hermite | src/config.py x in [0, 1] | 0.0585 (0.971×) | 0.0546 (1.04×) | 7.6e-08 | 1.58e-05 |
+| fast_quat_slerp_approx | src/config.py x,y in [0, 1] | 0.161 (80.5×) | 0.212 (61.1×) | 0.000304 | 8.3 |
+| fast_gravity_falloff | src/config.py x in [0, 100] | 0.174 (0.501×) | 0.21 (0.415×) | 0.000374 | 4.66e-05 |
+| fast_gaussian | src/config.py x in [-4, 4] | 0.0707 (20.4×) | 0.076 (19×) | 0.0584 | 877 |
+| fast_erf | src/config.py x in [-4, 4] | 0.0713 (103×) | 0.0768 (95.8×) | 0.0756 | 16.5 |
+| fast_bessel_j0 | src/config.py x in [0, 15] | 0.0886 (216×) | 0.116 (165×) | 0.013 | 662 |
 <!-- BENCHMARKS_END -->

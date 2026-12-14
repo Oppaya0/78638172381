@@ -46,15 +46,6 @@
 #include "fast_smoothstep_hermite_kernels.hpp"
 #include "soa_batch.hpp"
 
-// fast_exp_decay tier-3 kernels omit the "_tier3_" infix; alias them so the
-// uniform RUN_*_TIER macros below can name all three implementations.
-inline float fast_exp_decay_tier3_scalar(float x) noexcept { return fast_exp_decay_scalar(x); }
-#if defined(__AVX2__)
-inline __m256 fast_exp_decay_tier3_avx2(__m256 x) noexcept { return fast_exp_decay_avx2(x); }
-#endif
-#if defined(__AVX512F__)
-inline __m512 fast_exp_decay_tier3_avx512(__m512 x) noexcept { return fast_exp_decay_avx512(x); }
-#endif
 
 namespace {
 

@@ -1,8 +1,8 @@
 # Fast-Math & Physics Kernel Crafter — Benchmarks
 
-**Generated:** 2026-12-14T02:46:09Z
+**Generated:** 2026-12-14T03:00:40Z
 
-## Benchmark results — generated 2026-12-14T02:46:09Z
+## Benchmark results — generated 2026-12-14T03:00:40Z
 
 **Target:** AMD Ryzen 5 7600X / Zen 4 Native AVX-512. Cycles are the optimizer's instruction-cost estimates, not measured hardware cycle counters.
 
@@ -11,7 +11,7 @@
 | Preset | Best tier | Cycles (optimizer estimate) | Mean error | Max error | Composite score |
 | --- | --- | ---: | ---: | ---: | ---: |
 | fast_exp | Balanced | 11.5 | 0.00018349725168496434% | 0.0005564317012966714% | 0.00027673086408789107 |
-| fast_gelu | High-Prec | 13.0 | 0.004003072605631885% | 0.01049034297466278% | 0.005624890197889609 |
+| fast_gelu | High-Prec | 13.0 | 0.0040021285913606494% | 0.01049034297466278% | 0.0056241821871861825 |
 | fast_silu | High-Prec | 14.5 | 5.736464363512596e-06% | 2.866983413696289e-05% | 1.1469806806875169e-05 |
 | fast_rsqrt | Balanced | 11.0 | 0.00014545230081100047% | 0.00028833513677350216% | 0.0001811730098016259 |
 | fast_sigmoid | High-Prec | 13.0 | 3.2850150479061994e-06% | 3.0100345611572266e-05% | 9.988847688822716e-06 |
@@ -38,25 +38,25 @@ Composite score = `0.75 × mean error + 0.25 × max error`; lower is better. Err
 
 | Family | Input domain | std ns/elem | AVX2 ns/elem (×std) | AVX-512 ns/elem (×std) | Best tier | Mean abs err | Max abs err | Max rel % |
 | --- | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| fast_exp | src/config.py [-10, 0] with zero and negative near-zero edges | 1.36 | 0.132 (10.3×) | 0.146 (9.31×) | Balanced | 2.3e-07 | 4.09e-06 | 0.000551 |
-| fast_gelu | src/config.py [-4, 4] with signed near-zero edges | 11.1 | 0.165 (67.1×) | 0.165 (67.2×) | Balanced | 0.00834 | 0.0222 | 966 |
-| fast_silu | src/config.py [-6, 6] with signed near-zero edges | 2.51 | 0.165 (15.2×) | 0.116 (21.6×) | Ultra-Fast | 0.00869 | 0.0213 | 102 |
-| fast_rsqrt | src/config.py log-grid [0.01, 1000] plus positive 0.0001 and 10000 edges | 0.531 | 0.0721 (7.36×) | 0.0828 (6.41×) | Balanced | 2.61e-06 | 0.000108 | 0.00029 |
-| fast_sigmoid | src/config.py [-8, 8] with signed near-zero edges | 1.8 | 0.167 (10.7×) | 0.131 (13.7×) | Ultra-Fast | 0.000366 | 0.00247 | 100 |
-| fast_atan2 | src/config.py x,y in [-10, 10] including axes and origin | 13.7 | 0.315 (43.6×) | 0.177 (77.5×) | High-Prec | 7.26e-06 | 1.17e-05 | 0.0134 |
-| fast_hypot | src/config.py x,y in [-100, 100] including near-zero and large magnitudes | 1.92 | 0.282 (6.82×) | 0.166 (11.6×) | High-Prec | 8.49e-06 | 5.64e-05 | 5.9e-05 |
-| fast_pow | src/config.py x in [0.1, 10], y in [-3, 3], positive bases and in-domain edge cases | 9.82 | 0.847 (11.6×) | 0.538 (18.3×) | High-Prec | 0.000204 | 0.0223 | 0.00272 |
-| fast_sin_cos | src/config.py x in [-pi, pi] with quadrant boundaries | 9.28 | 0.266 (35×) | 0.186 (50×) | Balanced | 3.22e-08 | 1.21e-07 | 0.00874 |
-| fast_cbrt | src/config.py x in [1e-6, 1e6] on a log grid | 15.8 | 0.289 (54.7×) | 0.216 (73.3×) | High-Prec | 1.03e-06 | 2.59e-05 | 2.96e-05 |
-| fast_log | src/config.py x in [1e-6, 1e6] on a log grid | 2.89 | 0.327 (8.83×) | 0.153 (18.9×) | High-Prec | 2.18e-06 | 6.17e-06 | 0.069 |
-| fast_inv_sqrt_rsqrt | src/config.py x in [1e-4, 1e4] on a log grid | 0.519 | 0.132 (3.94×) | 0.119 (4.35×) | High-Prec | 1.64e-05 | 0.00128 | 0.000263 |
-| fast_exp_decay | src/config.py x in [0, 20] | 1.8 | 0.135 (13.3×) | 0.123 (14.6×) | Balanced | 9.83e-08 | 4.61e-06 | 0.000759 |
-| fast_smoothstep_hermite | src/config.py x in [0, 1] | 0.293 | 0.0548 (5.34×) | 0.0602 (4.87×) | Ultra-Fast | 1.42e-08 | 7.6e-08 | 1.58e-05 |
-| fast_quat_slerp_approx | src/config.py x,y in [0, 1] | 19.2 | 0.311 (61.8×) | 0.191 (101×) | High-Prec | 0.000119 | 0.000304 | 8.3 |
-| fast_gravity_falloff | src/config.py x in [0, 100] | 0.717 | 0.251 (2.85×) | 0.175 (4.1×) | High-Prec | 2.15e-08 | 0.000374 | 4.66e-05 |
-| fast_gaussian | src/config.py x in [-4, 4] | 1.33 | 0.0773 (17.1×) | 0.0717 (18.5×) | Ultra-Fast | 0.0189 | 0.0584 | 877 |
-| fast_erf | src/config.py x in [-4, 4] | 8.65 | 0.131 (66×) | 0.113 (76.7×) | Ultra-Fast | 0.0464 | 0.0756 | 16.5 |
-| fast_bessel_j0 | src/config.py x in [0, 15] | 21.4 | 0.128 (167×) | 0.0888 (241×) | High-Prec | 0.00512 | 0.013 | 662 |
+| fast_exp | src/config.py [-10, 0] with zero and negative near-zero edges | 1.38 | 0.132 (10.4×) | 0.115 (12×) | Balanced | 2.3e-07 | 4.09e-06 | 0.000551 |
+| fast_gelu | src/config.py [-4, 4] with signed near-zero edges | 7.94 | 0.0599 (133×) | 0.0568 (140×) | Balanced | 0.00834 | 0.0222 | 966 |
+| fast_silu | src/config.py [-6, 6] with signed near-zero edges | 1.41 | 0.0608 (23.2×) | 0.0583 (24.2×) | Ultra-Fast | 0.0518 | 0.143 | 1.43e+04 |
+| fast_rsqrt | src/config.py log-grid [0.01, 1000] plus positive 0.0001 and 10000 edges | 0.0723 | 0.0693 (1.04×) | 0.0562 (1.29×) | Balanced | 2.61e-06 | 0.000108 | 0.00029 |
+| fast_sigmoid | src/config.py [-8, 8] with signed near-zero edges | 1.4 | 0.0549 (25.4×) | 0.0606 (23×) | Ultra-Fast | 0.0296 | 0.0787 | 7.87e+03 |
+| fast_atan2 | src/config.py x,y in [-10, 10] including axes and origin | 11.5 | 0.208 (55.3×) | 0.151 (76.2×) | High-Prec | 7.26e-06 | 1.17e-05 | 0.0134 |
+| fast_hypot | src/config.py x,y in [-100, 100] including near-zero and large magnitudes | 1.7 | 0.0961 (17.7×) | 0.0861 (19.8×) | Balanced | 0.0286 | 0.0806 | 0.1 |
+| fast_pow | src/config.py x in [0.1, 10], y in [-3, 3], positive bases and in-domain edge cases | 8.34 | 0.684 (12.2×) | 0.422 (19.8×) | High-Prec | 0.000204 | 0.0223 | 0.00272 |
+| fast_sin_cos | src/config.py x in [-pi, pi] with quadrant boundaries | 12.8 | 0.229 (56.2×) | 0.179 (71.6×) | Balanced | 3.22e-08 | 1.21e-07 | 0.00874 |
+| fast_cbrt | src/config.py x in [1e-6, 1e6] on a log grid | 14.3 | 0.282 (50.5×) | 0.206 (69.1×) | High-Prec | 1.03e-06 | 2.59e-05 | 2.96e-05 |
+| fast_log | src/config.py x in [1e-6, 1e6] on a log grid | 1.82 | 0.223 (8.17×) | 0.145 (12.5×) | High-Prec | 2.18e-06 | 6.17e-06 | 0.069 |
+| fast_inv_sqrt_rsqrt | src/config.py x in [1e-4, 1e4] on a log grid | 0.0672 | 0.136 (0.495×) | 0.116 (0.58×) | High-Prec | 1.64e-05 | 0.00128 | 0.000263 |
+| fast_exp_decay | src/config.py x in [0, 20] | 1.4 | 0.13 (10.8×) | 0.117 (12×) | Balanced | 1.12e-07 | 4.28e-06 | 0.000605 |
+| fast_smoothstep_hermite | src/config.py x in [0, 1] | 0.0567 | 0.0546 (1.04×) | 0.0585 (0.971×) | Ultra-Fast | 1.42e-08 | 7.6e-08 | 1.58e-05 |
+| fast_quat_slerp_approx | src/config.py x,y in [0, 1] | 13 | 0.212 (61.1×) | 0.161 (80.5×) | High-Prec | 0.000119 | 0.000304 | 8.3 |
+| fast_gravity_falloff | src/config.py x in [0, 100] | 0.0874 | 0.21 (0.415×) | 0.174 (0.501×) | High-Prec | 2.15e-08 | 0.000374 | 4.66e-05 |
+| fast_gaussian | src/config.py x in [-4, 4] | 1.44 | 0.076 (19×) | 0.0707 (20.4×) | Ultra-Fast | 0.0189 | 0.0584 | 877 |
+| fast_erf | src/config.py x in [-4, 4] | 7.35 | 0.0768 (95.8×) | 0.0713 (103×) | Ultra-Fast | 0.0464 | 0.0756 | 16.5 |
+| fast_bessel_j0 | src/config.py x in [0, 15] | 19.2 | 0.116 (165×) | 0.0886 (216×) | High-Prec | 0.00512 | 0.013 | 662 |
 
 Compiler: `Clang 23.1.7 (https://github.com/llvm/llvm-project 6532c21545b74e8dbc62183785d397da73e2442e)`. Timings are median ns/elem over 1,048,576 elements (1 warmup + 3 measured passes); errors are against double-precision reference formulas. Full per-tier rows: [`bench/native_bench_results.json`](./bench/native_bench_results.json).
 
@@ -72,11 +72,11 @@ Compiler: `Clang 23.1.7 (https://github.com/llvm/llvm-project 6532c21545b74e8dbc
 | fast_rsqrt | 11.0 | 0.00014545230081100047% | 0.00028833513677350216% | `_mm512_rsqrt14_ps` plus one Newton–Raphson step: initial intrinsic error below 0.006103515625%; ideal-arithmetic NR residual below 5.588049134520255e-7%; floating-point rounding is excluded | [VRSQRT14PS instruction reference](https://www.felixcloutier.com/x86/vrsqrt14ps) |
 | fast_rsqrt | 11.0 | 0.00014545230081100047% | 0.00028833513677350216% | Local Quake-Plus fast_rsqrt kernel: 0.043% error at 9 optimizer cycles (legacy code comment; not an `_mm512_rsqrt14_ps` measurement) | [Local benchmark notes](bench/benchmark_py.py) |
 | fast_exp | 11.5 | 0.00018349725168496434% | 0.0005564317012966714% | Fifth-order minimax polynomial: 0.001 to 0.002 absolute error (existing project reference claim) | Legacy report entry; coefficients and test domain were not recorded |
-| fast_gelu | 13.0 | 0.004003072605631885% | 0.01049034297466278% | Fifth-order minimax polynomial: 0.001 to 0.002 absolute error (existing project reference claim) | Legacy report entry; coefficients and test domain were not recorded |
+| fast_gelu | 13.0 | 0.0040021285913606494% | 0.01049034297466278% | Fifth-order minimax polynomial: 0.001 to 0.002 absolute error (existing project reference claim) | Legacy report entry; coefficients and test domain were not recorded |
 | fast_silu | 14.5 | 5.736464363512596e-06% | 2.866983413696289e-05% | Fifth-order minimax polynomial: 0.001 to 0.002 absolute error (existing project reference claim) | Legacy report entry; coefficients and test domain were not recorded |
 | fast_sigmoid | 13.0 | 3.2850150479061994e-06% | 3.0100345611572266e-05% | Fifth-order minimax polynomial: 0.001 to 0.002 absolute error (existing project reference claim) | Legacy report entry; coefficients and test domain were not recorded |
 | fast_exp | 11.5 | 0.00018349725168496434% | 0.0005564317012966714% | SLEEF single-precision math: up to 1 ULP maximum error for supported accurate functions; no per-function cycle figure quoted here | [SLEEF accuracy and benchmark documentation](https://sleef.org/) |
-| fast_gelu | 13.0 | 0.004003072605631885% | 0.01049034297466278% | SLEEF single-precision math: up to 1 ULP maximum error for supported accurate functions; no per-function cycle figure quoted here | [SLEEF accuracy and benchmark documentation](https://sleef.org/) |
+| fast_gelu | 13.0 | 0.0040021285913606494% | 0.01049034297466278% | SLEEF single-precision math: up to 1 ULP maximum error for supported accurate functions; no per-function cycle figure quoted here | [SLEEF accuracy and benchmark documentation](https://sleef.org/) |
 | fast_silu | 14.5 | 5.736464363512596e-06% | 2.866983413696289e-05% | SLEEF single-precision math: up to 1 ULP maximum error for supported accurate functions; no per-function cycle figure quoted here | [SLEEF accuracy and benchmark documentation](https://sleef.org/) |
 | fast_sigmoid | 13.0 | 3.2850150479061994e-06% | 3.0100345611572266e-05% | SLEEF single-precision math: up to 1 ULP maximum error for supported accurate functions; no per-function cycle figure quoted here | [SLEEF accuracy and benchmark documentation](https://sleef.org/) |
 
