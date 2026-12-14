@@ -5,7 +5,7 @@
 #include <cstring>
 #include <immintrin.h>
 
-// Balanced (6..12 тактов) | Cycles: 11 | Mean Err: 0.00014609901355879928% | Max Err: 0.00026524397486778743% | Domain: x in [1e-4, 1e4]
+// Balanced (6..12 тактов) | Cycles: 11 | Mean: 0.00014609901355879928 abs | Max: 0.00026524397486778743 abs | Domain: x in [1e-4, 1e4]
 inline float fast_inv_sqrt_rsqrt_tier2_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
@@ -116,7 +116,7 @@ inline __m512 fast_inv_sqrt_rsqrt_tier2_avx512(__m512 x) noexcept {
 }
 #endif
 
-// High-Prec (12..22 тактов) | Cycles: 12.5 | Mean Err: 0.00014670912809852665% | Max Err: 0.00026501338259970521% | Domain: x in [1e-4, 1e4]
+// High-Prec (12..22 тактов) | Cycles: 12.5 | Mean: 0.00014670912809852665 abs | Max: 0.00026501338259970521 abs | Domain: x in [1e-4, 1e4]
 inline float fast_inv_sqrt_rsqrt_tier3_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;

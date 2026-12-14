@@ -5,7 +5,7 @@
 #include <cstring>
 #include <immintrin.h>
 
-// High-Prec (12..22 тактов) | Cycles: 17.5 | Mean Err: 8.4231129671995076e-06% | Max Err: 4.6272661891559323e-05% | Domain: x in [0, 100]
+// High-Prec (12..22 тактов) | Cycles: 17.5 | Mean: 8.4231129671995076e-06 abs | Max: 4.6272661891559323e-05 abs | Domain: x in [0, 100]
 inline float fast_gravity_falloff_tier3_scalar(float x) noexcept {
     float r0 = x;
     float r1 = 0.0f;
