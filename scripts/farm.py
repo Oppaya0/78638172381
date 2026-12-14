@@ -2,7 +2,6 @@ import argparse
 import json
 import os
 import random
-import re
 import shutil
 import sys
 import tempfile
@@ -19,7 +18,6 @@ from scripts.presets import PRESETS
 
 INCLUDE_DIR = ROOT / "include"
 RESULTS_DIR = ROOT / "bench" / "results"
-CONFIG_PATH = ROOT / "src" / "config.py"
 HOF_PATH = ROOT / "hall_of_fame.json"
 FARM_STATE_PATH = ROOT / "farm_state.json"
 
@@ -204,9 +202,6 @@ def main():
         regenerate=False,
         prune_invalid=False,
     )
-    with CONFIG_PATH.open("r", encoding="utf-8") as file:
-        original_config = file.read()
-
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     end_time = (
         time.monotonic() + args.minutes * 60
@@ -237,24 +232,11 @@ def main():
                 f"{remaining // 60} мин {remaining % 60} сек ==="
             )
 
-        with CONFIG_PATH.open("r", encoding="utf-8") as file:
-            code = file.read()
-
-        updated, count = re.subn(
-            r"(?m)^ACTIVE_PRESET\s*=.*$",
-            f'ACTIVE_PRESET = "{preset}"',
-            code,
-            count=1,
-        )
-        if count != 1:
-            raise RuntimeError("Could not find ACTIVE_PRESET in config.py")
-        with CONFIG_PATH.open("w", encoding="utf-8") as file:
-            file.write(updated)
-
         improvements = 0
         with tempfile.TemporaryDirectory(prefix=f"numba-{preset}-") as cache_dir:
             environment = os.environ.copy()
             environment["NUMBA_CACHE_DIR"] = cache_dir
+            environment["GP_PRESET"] = preset
             before = _read_records()
             result = subprocess.run(
                 [sys.executable, "main.py"],
@@ -338,8 +320,6 @@ def main():
                 sync_from_github(regenerate=False, prune_invalid=False)
                 improved_records += _merge_improvements(before)
     finally:
-        with CONFIG_PATH.open("w", encoding="utf-8") as file:
-            file.write(original_config)
         print(f"IMPROVED_RECORDS={improved_records}", flush=True)
 
     if args.runs is None:

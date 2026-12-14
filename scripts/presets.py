@@ -35,7 +35,9 @@ MAX_ERROR_LIMITS = {"%": 5.0, "abs": 0.5}
 
 
 def entry_unit(preset, entry):
-    return entry.get("unit", "%" if preset in PERCENT_PRESETS else "abs")
+    # Entry-supplied "unit" is untrusted remote input: always resolve the
+    # authoritative unit from the local registry (gate-bypass fix).
+    return "%" if preset in PERCENT_PRESETS else "abs"
 
 
 def error_limit_for_unit(unit):

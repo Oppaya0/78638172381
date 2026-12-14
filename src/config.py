@@ -2,15 +2,21 @@ import os
 import numpy as np
 from scipy.special import erf, j0
 from .isa import TOTAL_OPS
+from scripts.presets import PRESETS
 
-ACTIVE_PRESET = "fast_rsqrt"
+ACTIVE_PRESET = os.getenv("GP_PRESET", "fast_rsqrt")
+if ACTIVE_PRESET not in PRESETS:
+    raise ValueError(
+        f"Unknown GP_PRESET {ACTIVE_PRESET!r}; "
+        f"expected one of: {', '.join(PRESETS)}"
+    )
 
 NUM_ISLANDS = 12
 ISLAND_POP = 300
 NUM_REGS = 6      # r0..r3 рабочие, r4=x (RO), r5=y (RO)
 NUM_CONSTS = 6    # индексы 6..11 (c0..c5)
 
-GENERATIONS = 600
+GENERATIONS = 50 if os.getenv("GP_QUICK") in ("1", "true") else 600
 MIGRATION_INTERVAL = 25
 TRAIN_SAMPLES = 512
 POLISH_SAMPLES = 4096

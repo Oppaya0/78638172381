@@ -15,7 +15,41 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 from src.codegen import sanitize_cpp_header
 from scripts.generate_report import generate_report
-from scripts.presets import LEGACY_TIER_NUMBERS, PERCENT_PRESETS, entry_unit
+from scripts.presets import (
+    LEGACY_TIER_NUMBERS,
+    PERCENT_PRESETS,
+    PRESETS,
+    entry_unit,
+)
+
+# Remote HoF payloads are capped: the real file is ~252 KB, so 5 MB is
+# generous headroom while bounding memory/CPU on a hostile or broken URL.
+_MAX_REMOTE_BYTES = 5 * 1024 * 1024
+_TIER_FAMILIES = ("Ultra-Fast", "Balanced", "High-Prec")
+# Anything that could break out of a // comment or the header structure.
+_UNSAFE_COMMENT_CHARS_RE = re.compile(r"[\r\n\x00-\x1f\x7f-]+")
+
+
+def canonical_tier(tier) -> str | None:
+    """Map a (possibly legacy/Cyrillic/malformed) tier key to a canonical
+    family name, or None if it does not resolve to a known family."""
+    if not isinstance(tier, str):
+        return None
+    base = tier.split(" [", 1)[0].strip()
+    for family in _TIER_FAMILIES:
+        if base.startswith(family):
+            return family
+    if any(0x0400 <= ord(ch) <= 0x04FF for ch in base):
+        return None  # unrecognised Cyrillic label: reject, don't guess
+    return None
+
+
+def _safe_comment(text) -> str:
+    """Strip control/newline characters so tier text cannot break the
+    generated // comment and inject code into the header."""
+    cleaned = _UNSAFE_COMMENT_CHARS_RE.sub(" ", str(text))
+    cleaned = cleaned.replace("*/", "* /")
+    return cleaned.strip()
 
 SUBPROCESS_CREATION_FLAGS = (
     subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
@@ -117,7 +151,11 @@ def _pull_if_clean(hof_path):
 def _fetch_remote(repo_url):
     try:
         with urllib.request.urlopen(repo_url, timeout=5) as response:
-            data = json.loads(response.read().decode("utf-8"))
+            raw = response.read(_MAX_REMOTE_BYTES + 1)
+            if len(raw) > _MAX_REMOTE_BYTES:
+                print("[sync] Remote Hall of Fame exceeds size cap; using local records.")
+                return {}
+            data = json.loads(raw.decode("utf-8"))
     except (
         urllib.error.URLError,
         http.client.HTTPException,
@@ -157,7 +195,13 @@ def _score(entry):
         return None
     if not math.isfinite(mean) or not math.isfinite(maximum) or mean < 0 or maximum < 0:
         return None
+    # Absolute errors are rounded half-up to 6dp by the farm; re-round here
+    # so stored values (which may arrive with float noise) cannot drift.
     return 0.75 * mean + 0.25 * maximum
+
+
+def _round_abs(value):
+    return math.floor(value * 1e6 + 0.5) / 1e6
 
 
 def _record_score(preset, entry):
@@ -184,6 +228,8 @@ def _within_error_gate(preset, entry):
     except (KeyError, TypeError, ValueError, OverflowError):
         return False
     limit = 5.0 if unit == "%" else 0.5
+    if unit == "abs":
+        maximum = _round_abs(maximum)
     return math.isfinite(maximum) and 0 <= maximum <= limit
 
 
@@ -249,17 +295,14 @@ def write_preset_header(preset, tiers, output_dir=None):
         cpp = entry.get("cpp") if isinstance(entry, dict) else None
         if not isinstance(cpp, str) or not cpp.strip():
             continue
-        canonical_tier = tier.split(" [", 1)[0]
-        family = next(
-            (label for label in tier_order if canonical_tier.startswith(label)),
-            canonical_tier,
-        )
+        stripped_tier = tier.split(" [", 1)[0]
+        family = canonical_tier(tier) or stripped_tier
         current = best_by_tier.get(family)
         score = _score(entry)
         if score is None:
             continue
         if current is None or score < current[0]:
-            best_by_tier[family] = (score, canonical_tier, entry)
+            best_by_tier[family] = (score, stripped_tier, entry)
 
     if not best_by_tier:
         if os.path.isfile(output_path):
@@ -275,7 +318,7 @@ def write_preset_header(preset, tiers, output_dir=None):
         max_label = "Max Err" if unit == "%" else "Max"
         unit_suffix = "%" if unit == "%" else " abs"
         comment = (
-            f"// {tier} | Cycles: {float(entry['cyc']):.17g} | "
+            f"// {_safe_comment(tier)} | Cycles: {float(entry['cyc']):.17g} | "
             f"{mean_label}: {float(entry['mean']):.17g}{unit_suffix} | "
             f"{max_label}: {float(entry['max']):.17g}{unit_suffix}"
         )
@@ -327,6 +370,11 @@ def sync_from_github(
                     updated_presets.add(preset)
 
     for preset, remote_tiers in remote.items():
+        if preset not in PRESETS:
+            # Unknown preset keys (incl. path-traversal attempts such as
+            # "../evil") are never merged or used to build output paths.
+            print(f"[sync] Skipping unknown preset entry: {preset!r}")
+            continue
         if not isinstance(remote_tiers, dict):
             print(f"[sync] Skipping invalid preset entry: {preset}")
             continue

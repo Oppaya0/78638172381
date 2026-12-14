@@ -22,3 +22,5 @@ bench/results/
 farm_*.log
 farm_*.err
 farm_*.pid
+farm_state.json
+*.egg-info/

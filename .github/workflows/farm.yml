@@ -57,6 +57,11 @@ jobs:
           python -c "from scripts.sync_hof import regenerate_outputs; regenerate_outputs()"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@https://github.com"
+          # Pre-push gate: every stored cpp entry must pass the codegen
+          # sandbox, and every prog entry must re-evaluate within its
+          # error gate. Any failure aborts the publish instead of
+          # committing a poisoned HoF/header set.
+          python scripts/validate_hof.py
           git add -- hall_of_fame.json best_meta_genome.json README.md BENCHMARKS.md assets/zen4_avx512_benchmark.png
           if [ -f farm_state.json ]; then
             git add -- farm_state.json
