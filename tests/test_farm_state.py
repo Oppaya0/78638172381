@@ -49,6 +49,48 @@ class FarmStateTests(unittest.TestCase):
                 "farm_state.json"
             ])
 
+    def test_snapshot_keeps_only_current_preset(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            include_dir = root / "include"
+            results_dir = root / "results"
+            include_dir.mkdir()
+            results_dir.mkdir()
+            (include_dir / "fast_exp_kernels.hpp").write_text(
+                "new exp header", encoding="utf-8"
+            )
+            (include_dir / "fast_exp_decay_kernels.hpp").write_text(
+                "decay header", encoding="utf-8"
+            )
+            for name in (
+                "fast_exp_235959.hpp",
+                "fast_exp_kernels_235959.hpp",
+                "fast_exp_20261214_010203.hpp",
+                "fast_exp_decay_235959.hpp",
+                "fast_exp_notes.hpp",
+            ):
+                (results_dir / name).write_text("old", encoding="utf-8")
+
+            output = io.StringIO()
+            with patch.object(farm, "INCLUDE_DIR", include_dir):
+                with patch.object(farm, "RESULTS_DIR", results_dir):
+                    with contextlib.redirect_stdout(output):
+                        snapshot = farm._snapshot_include_headers("fast_exp")
+
+            self.assertIsNotNone(snapshot)
+            self.assertEqual(
+                snapshot.read_text(encoding="utf-8"), "new exp header"
+            )
+            self.assertEqual(
+                sorted(path.name for path in results_dir.iterdir()),
+                [
+                    snapshot.name,
+                    "fast_exp_decay_235959.hpp",
+                    "fast_exp_notes.hpp",
+                ],
+            )
+            self.assertIn("bench/results", output.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

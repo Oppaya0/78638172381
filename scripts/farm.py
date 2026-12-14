@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import random
+import re
 import shutil
 import sys
 import tempfile
@@ -143,6 +144,38 @@ def _write_farm_state(state):
         if temporary_path is not None and temporary_path.exists():
             temporary_path.unlink()
 
+_SNAPSHOT_SUFFIX_RE = re.compile(r"(?:\d{6}|\d{8}_\d{6})")
+
+
+def _snapshot_include_headers(preset):
+    """Keep only the newest result snapshot for *preset*.
+
+    Only the header for the preset that just ran is copied. Older
+    timestamped snapshots for that preset are removed first. Both the
+    current ``{preset}_{timestamp}.hpp`` naming and the legacy
+    ``{preset}_kernels_{timestamp}.hpp`` naming are recognized. The
+    timestamp check prevents a short preset name such as ``fast_exp``
+    from pruning snapshots belonging to ``fast_exp_decay``.
+    """
+    source = INCLUDE_DIR / f"{preset}_kernels.hpp"
+    if not source.is_file():
+        return None
+
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    prefix = f"{preset}_"
+    for stale in RESULTS_DIR.glob(f"{preset}_*.hpp"):
+        suffix = stale.name[len(prefix) : -len(".hpp")]
+        if suffix.startswith("kernels_"):
+            suffix = suffix[len("kernels_") :]
+        if _SNAPSHOT_SUFFIX_RE.fullmatch(suffix):
+            stale.unlink(missing_ok=True)
+
+    timestamp = time.strftime("%Y%m%d_%H%M%S")
+    snapshot = RESULTS_DIR / f"{preset}_{timestamp}.hpp"
+    shutil.copy2(source, snapshot)
+    print(f"[+] Сохранено в bench/results/{snapshot.name}")
+    return snapshot
+
 
 def main():
     parser = argparse.ArgumentParser(description="Run the continuous kernel farm.")
@@ -259,19 +292,7 @@ def main():
                 return improvements, False
             improvements += _merge_improvements(before)
 
-        timestamp = time.strftime("%H%M%S")
-        for filename in os.listdir(INCLUDE_DIR):
-            if filename.endswith("_kernels.hpp"):
-                # Keep only the newest snapshot per preset: prune older
-                # timestamped copies so bench/results does not grow forever.
-                prefix = filename[: -len("_kernels.hpp")]
-                for stale in RESULTS_DIR.glob(f"{prefix}_kernels_*.hpp"):
-                    stale.unlink(missing_ok=True)
-                new_name = filename.replace(
-                    "_kernels.hpp", f"_{timestamp}.hpp"
-                )
-                shutil.copy2(INCLUDE_DIR / filename, RESULTS_DIR / new_name)
-                print(f"[+] Сохранено в bench/results/{new_name}")
+        _snapshot_include_headers(preset)
         return improvements, True
 
     def update_stale_runs(preset, improvements, completed):
